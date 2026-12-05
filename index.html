@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>crmntt</title>
+<meta name="description" content="crmntt's workshop: a pegboard marble run of small browser games and toys. Drop a ball, or rebuild the track.">
+<link rel="canonical" href="https://carminatti.dev/">
+<link rel="alternate" hreflang="en" href="https://carminatti.dev/">
+<link rel="alternate" hreflang="pt-BR" href="https://carminatti.dev/pt/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="crmntt">
+<meta property="og:description" content="A pegboard marble run of small browser games and toys. Drop a ball, or rebuild the track.">
+<meta property="og:url" content="https://carminatti.dev/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3CradialGradient id='g' cx='.35' cy='.3' r='.75'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.25' stop-color='%23d6dbe0'/%3E%3Cstop offset='.7' stop-color='%23798189'/%3E%3Cstop offset='1' stop-color='%23353a40'/%3E%3C/radialGradient%3E%3Ccircle cx='16' cy='16' r='14' fill='url(%23g)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --board:#9c6c43; --board-lo:#835734; --hole:#2b1709;
+  --yellow:#f2c21a; --yellow-e:#b88d06;
+  --blue:#2a58a0;   --blue-e:#1b3b6e;
+  --white:#e4e2dc;  --white-e:#aaa69c;
+  --red:#d2362a;    --red-e:#8f2018;
+  --green:#3b8a64;  --green-e:#245a40;
+  --ink:#1d1f22;    --ink-e:#000;
+  --cell:60px; --tc:30px;
+}
+.port{--tc:27px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{
+  background:var(--board);
+  font-family:Archivo,system-ui,sans-serif; font-variation-settings:"wdth" 100;
+  color:var(--ink); -webkit-font-smoothing:antialiased; touch-action:none;
+}
+button{font:inherit;color:inherit}
+a{color:inherit}
+/* The board: holes every half cell. Every bar is pegged into two of them. */
+#board{
+  position:fixed; inset:0; overflow:hidden; background-color:var(--board);
+  background-image:
+    radial-gradient(circle at 50% 50%, var(--hole) 0 12.5%, transparent 14.5%),
+    radial-gradient(circle at 54% 58%, rgba(255,214,160,.42) 0 14%, transparent 16%),
+    repeating-linear-gradient(97deg, rgba(0,0,0,.025) 0 2px, transparent 2px 5px),
+    linear-gradient(170deg, #a7774c, var(--board-lo));
+  background-size:calc(var(--cell)/2) calc(var(--cell)/2),calc(var(--cell)/2) calc(var(--cell)/2),auto,auto;
+  background-position:var(--ox,0) calc(var(--oy,0px) + var(--cell)*.07),var(--ox,0) calc(var(--oy,0px) + var(--cell)*.07),0 0,0 0;
+  background-attachment:local,local,scroll,scroll;
+  box-shadow:inset 0 0 calc(var(--cell)*1.2) rgba(40,20,5,.4);
+}
+/* on a phone the board is taller than the screen: it scrolls, and follows the ball */
+.port, .port body{touch-action:pan-y}
+.port #board{overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; touch-action:pan-y; box-shadow:none}
+.port #board::-webkit-scrollbar{display:none}
+.port .mod{touch-action:pan-y}
+#inner{position:absolute}
+#fx,#front{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#fx{z-index:40} #front{z-index:45}
+#front>g{transform-origin:0 0}
+
+/* ---------- pieces: wire rails standing on a coloured bar ---------- */
+.mod{
+  --face:var(--white); --edge:var(--white-e); --fg:var(--ink);
+  position:absolute; z-index:2; border-radius:calc(var(--cell)*.06);
+  font-size:calc(var(--cell)*.165); line-height:1.15;
+  cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; outline:none;
+}
+.mod:hover,.mod.lifted{background:rgba(255,238,205,.07);box-shadow:inset 0 0 0 1px rgba(255,238,205,.3)}
+.mod:focus-visible{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px var(--ink)}
+.mod.lifted{z-index:30; cursor:grabbing}
+.mod.fresh{background:rgba(255,238,205,.16);box-shadow:inset 0 0 0 2px rgba(255,238,205,.8)}
+.f-yellow{--face:var(--yellow);--edge:var(--yellow-e)}
+.f-wood{--face:#d6b47f;--edge:#a07c46}
+.f-blue{--face:var(--blue);--edge:var(--blue-e);--fg:#f3f1ea}
+.f-red{--face:var(--red);--edge:var(--red-e);--fg:#fff}
+.f-green{--face:var(--green);--edge:var(--green-e);--fg:#f3f1ea}
+.f-ink{--face:var(--ink);--edge:var(--ink-e);--fg:#e9e7e1}
+.pv{
+  position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; pointer-events:none;
+  filter:drop-shadow(calc(var(--cell)*.045) calc(var(--cell)*.085) calc(var(--cell)*.025) rgba(30,14,0,.5));
+}
+.wo{fill:none;stroke:#23262b;stroke-width:4.8;stroke-linecap:round;stroke-linejoin:round}
+.wb{fill:none;stroke:#a4aab2;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.wf{fill:none;stroke:#eceef1;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.wg{fill:none;stroke:#c3c8ce;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.tie{fill:none;stroke:#70767e;stroke-width:2.2;stroke-linecap:round}
+.post{fill:none;stroke:#4a4f56;stroke-width:3.2;stroke-linecap:round}
+.bar,.plate{
+  background:var(--face); color:var(--fg); border-radius:calc(var(--cell)*.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(0,0,0,.18),
+    0 calc(var(--cell)*.035) 0 var(--edge),
+    calc(var(--cell)*.04) calc(var(--cell)*.1) calc(var(--cell)*.07) rgba(28,12,0,.5);
+}
+.bar{
+  position:absolute; bottom:calc(var(--cell)*.045); height:calc(var(--cell)*.275);
+  display:flex; align-items:center; gap:.5em; padding:0 calc(var(--cell)*.32); white-space:nowrap;
+}
+/* the pegs that hold a piece to the board: each sits exactly over a hole */
+.bolt{
+  position:absolute; top:50%; width:calc(var(--cell)*.1); height:calc(var(--cell)*.1); margin:calc(var(--cell)*-.05) 0 0 calc(var(--cell)*-.05);
+  border-radius:50%; background:radial-gradient(circle at 36% 30%,#fbfbfc 0,#b9bfc6 42%,#5d636b 100%);
+  box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 calc(var(--cell)*.02) calc(var(--cell)*.02) rgba(0,0,0,.45); pointer-events:none;
+}
+.bar,.plate{font-variation-settings:"wdth" calc(100 - var(--sq,0))}
+.bar .t{font-weight:800;font-variation-settings:"wdth" calc(112 - var(--sq,0))}
+.bar .r{margin-left:auto}
+/* a flipped basket has its pocket at the other end: the link moves out from under it */
+.flipped[data-t="basket"] .bar .r{margin-left:0}
+.lnk,.btn{
+  position:relative; display:inline-block; text-decoration:none; cursor:pointer; white-space:nowrap;
+  font-weight:700; font-variation-settings:"wdth" calc(106 - var(--sq,0));
+  padding:.14em .55em .18em; border-radius:.42em; border:0; background:var(--ink); color:#f3f1ea;
+  box-shadow:0 .14em 0 rgba(0,0,0,.35); transition:transform .08s, box-shadow .08s;
+}
+.lnk::after{content:"";position:absolute;inset:-.55em -.3em}
+.f-blue .lnk,.f-green .lnk,.f-red .lnk,.f-ink .lnk{background:#f3f1ea;color:var(--ink)}
+.lnk:active,.btn:active{transform:translateY(.12em);box-shadow:0 .02em 0 rgba(0,0,0,.35)}
+.lnk:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#ghost{position:absolute;z-index:1;pointer-events:none;display:none;border:2px dashed rgba(255,240,200,.85);border-radius:calc(var(--cell)*.07);background:rgba(255,240,200,.12)}
+#ghost.bad{border-color:rgba(255,120,100,.95);background:rgba(255,80,60,.14)}
+
+/* name */
+.name{
+  position:absolute; left:0; right:0; top:calc(var(--cell)*.2); margin:0; text-align:center; pointer-events:none;
+  line-height:.8; font-weight:900; font-variation-settings:"wdth" 125;
+  font-size:calc(var(--cell)*1.02); letter-spacing:-.02em; color:#f4f1e8; white-space:nowrap;
+  text-shadow:0 .025em 0 #1b3b6e, 0 .05em 0 #1b3b6e, 0 .075em 0 #143060, .05em .16em .07em rgba(30,14,0,.55);
+}
+.name span{display:inline-block;transition:transform .16s cubic-bezier(.3,1.8,.5,1)}
+.name span.hop{transform:translateY(-18%)}
+
+/* start */
+.big{
+  position:absolute; left:5%; top:9%; width:45%; aspect-ratio:1; border-radius:50%; border:0; cursor:pointer; padding:0;
+  background:radial-gradient(circle at 50% 60%,#2a2c30 0 62%,#0d0e10 70%,#5d6268 72%,#2a2c30 100%);
+  box-shadow:calc(var(--cell)*.04) calc(var(--cell)*.1) calc(var(--cell)*.08) rgba(28,12,0,.55); display:grid; place-items:center;
+}
+.big .cap{
+  width:74%;height:74%;border-radius:50%;
+  background:radial-gradient(circle at 38% 30%,#ff8a74 0,#e8392a 35%,#9d1b12 100%);
+  box-shadow:0 calc(var(--cell)*.08) 0 #6d0f09, 0 calc(var(--cell)*.1) calc(var(--cell)*.04) rgba(0,0,0,.5);
+  transform:translateY(calc(var(--cell)*-.06)); transition:transform .09s, box-shadow .09s;
+}
+.big.down .cap,.big:active .cap{transform:translateY(calc(var(--cell)*.01));box-shadow:0 calc(var(--cell)*.01) 0 #6d0f09}
+.flipped .big{left:auto;right:5%}
+.gate{transition:transform .12s}
+.open .gate{transform:translate(13px,7.5px)}
+
+/* world of words */
+.disc{
+  position:absolute; left:50%; top:calc(var(--cell)*.04); width:calc(var(--cell)*1.27); aspect-ratio:1; transform:translateX(-50%);
+  border-radius:50%; background:#ece9e1; display:grid; place-items:center; pointer-events:none;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 calc(var(--cell)*.035) 0 var(--white-e), calc(var(--cell)*.04) calc(var(--cell)*.1) calc(var(--cell)*.07) rgba(28,12,0,.5);
+}
+.globe{
+  margin:0; font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:calc(var(--cell)*.095); line-height:1;
+  color:var(--green); font-weight:700; white-space:pre;
+}
+.globe b{color:var(--ink);font-weight:400;opacity:.28}
+
+/* bulb */
+.bulb .glass{fill:rgba(255,255,255,.2);stroke:rgba(255,255,255,.75);stroke-width:1.6;transition:fill .15s}
+.bulb .fil{fill:none;stroke:#5a5145;stroke-width:1.8;transition:stroke .15s}
+.bulb .halo{opacity:0;transition:opacity .2s}
+.on .bulb .glass{fill:#ffe27a;stroke:#fff6c8}
+.on .bulb .fil{stroke:#fff}
+.on .bulb .halo{opacity:1}
+
+/* stairs: a key dips as the ball lands on it */
+.key{transition:transform .18s cubic-bezier(.3,1.8,.5,1)}
+.key.hit{transform:translateY(2.5px);transition-duration:.03s}
+
+/* bench and counter */
+.tape{flex:none;height:1.3em;overflow:hidden;background:#f7f4ea;color:var(--ink);border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.tape ul{list-style:none;margin:0;padding:0;transition:transform .4s cubic-bezier(.3,1.4,.5,1)}
+.tape li{height:1.3em;line-height:1.3em;padding:0 .45em;font-weight:800;font-variation-settings:"wdth" calc(116 - var(--sq,0))}
+.drums{flex:none;display:flex;gap:1px;padding:1px;background:#000;border-radius:3px}
+.drum{width:.74em;height:1.3em;overflow:hidden;background:linear-gradient(#cfccc4,#fff 35%,#fff 65%,#cfccc4);border-radius:2px}
+.drum div{transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
+.drum span{display:block;height:1.3em;line-height:1.3em;text-align:center;color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
+
+/* basket */
+.flag{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);transition:transform .35s cubic-bezier(.3,1.8,.5,1)}
+.won .flag{transform:scaleY(1)}
+
+/* controls: the one solid plate on the board */
+.plate{
+  position:absolute; inset:calc(var(--cell)*.05) calc(var(--cell)*.04) calc(var(--cell)*.09);
+  display:flex; flex-direction:column; justify-content:center; gap:.28em; padding:0 calc(var(--cell)*.36); font-size:calc(var(--cell)*.136); line-height:1.22;
+}
+.plate p{margin:0}
+.plate div{display:flex;gap:.5em}
+.plate .bolt{top:auto}
+#status{font-weight:800;font-variation-settings:"wdth" calc(110 - var(--sq,0))}
+
+/* paint pot, conveyor */
+.pour{fill:var(--pc,#d2362a);transition:fill .4s .12s;transform-box:fill-box;transform-origin:50% 0}
+.splat .pour{animation:splat .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes splat{0%{transform:scaleX(1)}25%{transform:scaleX(1.6)}100%{transform:scaleX(1)}}
+.cleat{fill:none;stroke:#f2c21a;stroke-width:4;stroke-dasharray:3 15}
+
+/* ---------- the parts drawer: every piece, as many as you like ---------- */
+#drawer{
+  --dw:min(19.5rem,82vw);
+  position:fixed; top:0; right:0; bottom:0; width:var(--dw); z-index:60; display:flex; flex-direction:column;
+  color:#f3e9d6; transform:translateX(100%); transition:transform .3s cubic-bezier(.3,1.12,.4,1);
+  background:repeating-linear-gradient(93deg, rgba(0,0,0,.06) 0 2px, transparent 2px 6px), linear-gradient(180deg,#5c3b20,#3f2713);
+  box-shadow:inset 3px 0 0 #2a180a, inset 4px 0 0 rgba(255,214,160,.2);
+}
+.drawer #drawer{transform:none; box-shadow:inset 3px 0 0 #2a180a, inset 4px 0 0 rgba(255,214,160,.2), -14px 0 30px rgba(20,8,0,.45)}
+#tab{
+  position:absolute; right:100%; top:50%; transform:translateY(-50%); writing-mode:vertical-rl;
+  padding:1.1em .5em; border:0; border-radius:.5em 0 0 .5em; cursor:pointer; white-space:nowrap;
+  background:var(--white); color:var(--ink); font-weight:800; font-variation-settings:"wdth" 112; font-size:.82rem;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), -2px 3px 0 var(--white-e), -4px 8px 10px rgba(28,12,0,.45);
+  transition:padding .15s, background .15s, color .15s;
+}
+.carry #tab{padding:2.4em .65em; background:var(--yellow); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), -2px 3px 0 var(--yellow-e), -4px 8px 10px rgba(28,12,0,.45)}
+.away #tab{background:var(--red); color:#fff; box-shadow:inset 0 1px 0 rgba(255,255,255,.3), -2px 3px 0 var(--red-e), -4px 8px 10px rgba(28,12,0,.45)}
+#tray{flex:1; overflow-y:auto; padding:1.1rem 1rem 2.5rem 1.2rem; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#8a6238 transparent; touch-action:pan-y}
+#tray .head{display:flex; align-items:center; justify-content:space-between}
+#tray h2{margin:0; font-weight:900; font-variation-settings:"wdth" 125; font-size:1.75rem; line-height:1; color:#f4f1e8; text-shadow:0 .04em 0 #2a180a, 0 .08em 0 #2a180a}
+#tray h3{margin:1.3rem 0 .55rem; font-size:.8rem; font-weight:800; font-variation-settings:"wdth" 112; color:#e6cda4}
+#tray p{margin:.6rem 0 0; font-size:.8rem; line-height:1.4; color:#e6cda4; max-width:32ch}
+#tray .btn{background:#f3f1ea; color:var(--ink); font-size:.8rem}
+.bins{display:flex; flex-wrap:wrap; gap:.5rem; align-items:flex-end}
+.bin{
+  display:flex; flex-direction:column; align-items:center; gap:.35rem; padding:.5rem .45rem .35rem; border:0; border-radius:.4rem;
+  background:rgba(20,8,0,.3); color:#f3e9d6; cursor:grab; font-size:.68rem; font-weight:600; touch-action:pan-y; user-select:none; -webkit-user-select:none;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.4), 0 1px 0 rgba(255,214,160,.16);
+}
+.bin:hover{background:rgba(255,238,205,.12)}
+.bin:focus-visible{outline:3px solid #fff; outline-offset:1px}
+.bin svg{display:block; overflow:visible; pointer-events:none; filter:drop-shadow(2px 3px 1.5px rgba(20,8,0,.5))}
+#away{position:absolute; inset:0; display:none; place-items:center; padding:2rem; text-align:center; background:rgba(143,32,24,.86); color:#fff; font-weight:800; font-variation-settings:"wdth" 112; font-size:1.05rem; pointer-events:none}
+.away #away{display:grid}
+
+.splash{fill:none;stroke:rgba(255,255,255,.85);stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:50% 50%}
+.splash.go{animation:splash .55s ease-out}
+@keyframes splash{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(2.6)}}
+@media (prefers-reduced-motion:reduce){ .name span,.tape ul,.drum div,.flag,.key,#drawer,.pour{transition-duration:.01s} .splash.go,.splat .pour{animation:none} }
+</style>
+</head>
+<body>
+<main id="board" aria-label="Pegboard marble run">
+  <div id="inner">
+    <div id="ghost"></div>
+    <svg id="fx" aria-hidden="true">
+      <defs>
+        <radialGradient id="steel" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".22" stop-color="#dfe3e7"/><stop offset=".62" stop-color="#7d858e"/><stop offset="1" stop-color="#30353b"/></radialGradient>
+        <radialGradient id="brass" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff6d0"/><stop offset=".25" stop-color="#f1c84a"/><stop offset=".65" stop-color="#b07d12"/><stop offset="1" stop-color="#5a3c02"/></radialGradient>
+        <radialGradient id="pearl" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#f6eef0"/><stop offset=".72" stop-color="#cdb9c6"/><stop offset="1" stop-color="#7d6a80"/></radialGradient>
+        <radialGradient id="red" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#ff9a86"/><stop offset=".65" stop-color="#d2362a"/><stop offset="1" stop-color="#6d0f09"/></radialGradient>
+        <radialGradient id="yellow" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#ffec9a"/><stop offset=".65" stop-color="#f2c21a"/><stop offset="1" stop-color="#8a6400"/></radialGradient>
+        <radialGradient id="blue" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#9dbdee"/><stop offset=".65" stop-color="#2a58a0"/><stop offset="1" stop-color="#12284c"/></radialGradient>
+        <radialGradient id="green" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#9ddcbd"/><stop offset=".65" stop-color="#3b8a64"/><stop offset="1" stop-color="#173a29"/></radialGradient>
+        <filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.5"/></filter>
+      </defs>
+      <g id="shadows"></g><g id="balls"></g>
+    </svg>
+    <svg id="front" aria-hidden="true"></svg>
+  </div>
+</main>
+<aside id="drawer" aria-label="Parts drawer">
+  <button id="tab" type="button" aria-expanded="false" aria-controls="tray"><span>Parts</span></button>
+  <div id="tray" inert>
+    <div class="head"><h2>Parts</h2><button class="btn" type="button" data-act="close">Close</button></div>
+    <p>Drag a piece onto the board, as many of each as you like. Drag one back here to put it away. Double-click a piece’s bar to flip it.</p>
+    <h3>Rails</h3><div class="bins" data-g="rails"></div>
+    <h3>Machines</h3><div class="bins" data-g="toys"></div>
+  </div>
+  <div id="away" aria-hidden="true">Let go to put it away</div>
+</aside>
+<p id="live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></p>
+
+<script type="module">
+import RAPIER from '/vendor/rapier.mjs';
+import { Sim, TYPES, PIECES, LAYOUTS, RB, H, flat, DOM, WHEEL, PIN, FLAP, LIFT, GEAR, CHIME, STAIR, LOOP, PLINKO, SPIN, BELT, DRUM, FERRIS, PAINT, fishPose } from '/machine.js';
+await RAPIER.init();
+
+const NS = 'http://www.w3.org/2000/svg';
+const PT = /^\/pt(\/|$)/.test(location.pathname), tr = (en, pt) => PT ? pt : en;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+if (!PT && !store.get('peg.lang', null) && /^pt\b/i.test(navigator.language || '')) location.replace('/pt/');      // first visit from a Portuguese browser
+
+/* ---------- sound: recorded effects in sounds/, with a small synth underneath for the rest and as a fallback ---------- */
+let ac, soundOn = store.get('peg.sound', true);
+function A() {
+  if (!soundOn) return null;
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const SND = ['tink1', 'tink2', 'roll', 'clack1', 'clack2', 'ding', 'splash', 'thud', 'button', 'ratchet', 'whirr', 'xylo', 'chime', 'win', 'bongo', 'splat', 'fair', 'pop'], buf = {};
+(async () => {        // decode ahead of the first click; a clip is trimmed to where its sound starts and levelled by its peak
+  let off; try { off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100); } catch { return; }
+  await Promise.all(SND.map(async n => {
+    try {
+      const b = await off.decodeAudioData(await (await fetch(`/sounds/${n}.mp3`)).arrayBuffer()), d = b.getChannelData(0);
+      let peak = 0; for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
+      let s = 0; while (s < d.length && Math.abs(d[s]) < peak * .06) s++;
+      buf[n] = { b, at: Math.max(0, s / b.sampleRate - .004), gain: .9 / (peak || 1) };
+    } catch {}
+  }));
+})();
+function play(n, { vol = 1, rate = 1, dur = 0, delay = 0 } = {}) {
+  const a = A(), s = buf[n]; if (!a || !s) return false;
+  const t = a.currentTime + delay, src = a.createBufferSource(), g = a.createGain();
+  src.buffer = s.b; src.playbackRate.value = rate; g.gain.value = vol * s.gain;
+  if (dur) { g.gain.setValueAtTime(vol * s.gain, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur); }
+  src.connect(g).connect(a.destination); src.start(t, s.at); if (dur) src.stop(t + dur + .02);
+  return true;
+}
+function tone(f, dur = .2, type = 'sine', vol = .15, f2 = 0, delay = 0) {
+  const a = A(); if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .05);
+}
+function noise(dur = .15, vol = .12, freq = 2000, q = 1) {
+  const a = A(); if (!a) return;
+  const t = a.currentTime, len = Math.ceil(a.sampleRate * dur), nb = a.createBuffer(1, len, a.sampleRate), d = nb.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = nb; fl.type = 'bandpass'; fl.frequency.value = freq; fl.Q.value = q; g.gain.value = vol;
+  s.connect(fl).connect(g).connect(a.destination); s.start(t);
+}
+const semi = n => 2 ** (n / 12), SCALE = [0, 2, 4, 7, 9, 12], NOTES = [523, 587, 659, 784, 880, 1047], PITCH = { steel: 1, brass: .84, pearl: 1.22 };
+const sfx = {
+  press() { play('button', { vol: .7, dur: .5 }) || (tone(140, .12, 'square', .08, 60), noise(.08, .2, 900)); },
+  set() { play('thud', { vol: .35, rate: 1.3, dur: .3 }) || (tone(140, .12, 'square', .08, 60), noise(.08, .2, 900)); },
+  clack(i = 0) { play(i % 2 ? 'clack2' : 'clack1', { vol: .55, rate: 1.12 - i * .05, dur: .3 }) || (noise(.04, .22, 2400 - i * 120, 4), tone(900 - i * 40, .04, 'triangle', .05)); },
+  knock() { play('tink2', { vol: .6, rate: .8, dur: .4 }); tone(1700, .08, 'sine', .08); },
+  tick() { noise(.03, .07, 3500, 6); },
+  rattle() { noise(.025, .09, 2300, 5); },
+  tink(v, kind) { play(Math.random() < .5 ? 'tink1' : 'tink2', { vol: Math.min(.5, .1 * v), rate: (.92 + Math.random() * .3) * (PITCH[kind] || 1), dur: .35 }) || tone(2100 + Math.random() * 700, .07, 'triangle', Math.min(.1, .025 * v)); },
+  thud(v) { play('thud', { vol: Math.min(.8, .09 * v), rate: .9 + Math.random() * .2, dur: .4 }) || (tone(110, .12, 'sine', Math.min(.2, .03 * v), 50), noise(.06, .1, 500, 1)); },
+  ding() { play('ding', { vol: .6, dur: 2.2 }) || (tone(1318, 1.4, 'sine', .14), tone(2637, .9, 'sine', .05)); },
+  splash() { play('splash', { vol: .6, dur: 1.4 }) || noise(.45, .18, 1200, .6); },
+  whirr(small) { play('whirr', { vol: small ? .3 : .45, rate: small ? 1.5 : 1, dur: small ? 1 : 1.8 }) || noise(.8, .07, 600, .5); },
+  ratchet() { play('ratchet', { vol: .4, dur: 1.75 }) || (tone(140, .12, 'square', .08, 60), noise(.08, .2, 900)); },
+  whoosh() { play('whirr', { vol: .5, rate: 1.7, dur: .8 }) || noise(.5, .1, 900, .5); },
+  note(i) { play('xylo', { vol: .5, rate: semi(SCALE[i % SCALE.length]), dur: .9 }) || tone(NOTES[i % NOTES.length], .3, 'triangle', .08); },
+  chime(i) { play('chime', { vol: .4, rate: semi([0, 4, 7][i % 3]), dur: 2.2 }) || tone([784, 988, 1175][i % 3], .5, 'triangle', .06); },
+  globe() { [0, 1, 2].forEach(i => play('chime', { vol: .22, rate: semi([0, 4, 7][i]), dur: 1.6, delay: i * .07 }) || tone([784, 988, 1175][i], .5, 'triangle', .06, 0, i * .07)); },
+  win() { play('win', { vol: .6 }) || (tone(2200, .25, 'sine', .1), [784, 988, 1175, 1568].forEach((f, i) => tone(f, .5, 'triangle', .07, 0, .1 + i * .08))); },
+  again() { play('xylo', { vol: .5, rate: semi(12), dur: .8 }); play('xylo', { vol: .4, rate: semi(16), dur: .8, delay: .09 }); },
+  pop() { tone(500, .07, 'square', .05, 1400); },
+  cork() { play('pop', { vol: .5, dur: .4 }) || tone(500, .07, 'square', .05, 1400); },
+  belt() { play('whirr', { vol: .2, rate: .62, dur: 1.3 }) || noise(.9, .05, 300, .6); },
+  splat() { play('splat', { vol: .55, dur: .9 }) || (noise(.14, .22, 650, .9), tone(320, .14, 'sine', .09, 80)); },
+  drum(i) { play('bongo', { vol: .75, rate: i ? 1 : .78, dur: .7 }) || (tone(i ? 210 : 150, .22, 'sine', .28, i ? 120 : 85), noise(.03, .12, 1600, 2)); },
+  fair() { play('fair', { vol: .4, dur: 2.7 }) || [0, 4, 7, 12, 7, 12].forEach((n, i) => play('xylo', { vol: .3, rate: semi(n), dur: .6, delay: i * .36 })); },
+};
+/* rolling is one looped recording whose loudness follows how much is rolling */
+let rollSrc, rollGain, rollLevel = 0;
+function rollSound(dt) {
+  rollLevel = Math.max(0, rollLevel - dt * 2.2);
+  if (!ac || !buf.roll) return;
+  if (!rollSrc) {
+    const s = buf.roll; rollSrc = ac.createBufferSource(); rollGain = ac.createGain(); rollGain.gain.value = 0;
+    rollSrc.buffer = s.b; rollSrc.loop = true; rollSrc.loopStart = s.at + .2; rollSrc.loopEnd = Math.max(s.at + .6, s.b.duration - .3);
+    rollSrc.connect(rollGain).connect(ac.destination); rollSrc.start(0, s.at + .2); rollGain.k = s.gain;
+  }
+  rollGain.gain.setTargetAtTime(soundOn ? rollLevel * .3 * rollGain.k : 0, ac.currentTime, .07);
+}
+
+/* ---------- drawing helpers ---------- */
+const wire = d => `<path class="wo" d="${d}"/><path class="wg" d="${d}"/>`;
+function walk(pts, step, first = step / 2) {     // points at even spacing along a polyline
+  const out = []; let need = first;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0); let at = 0;
+    while (L - at >= need) { at += need; need = step; out.push([x0 + (x1 - x0) * at / L, y0 + (y1 - y0) * at / L]); }
+    need -= L - at;
+  }
+  return out;
+}
+/* A rail is two wires with ties: the far one sits behind the ball, the near one is drawn over its foot. */
+function wires(T) {
+  let back = '', front = '';
+  for (const l of T.lines || []) {
+    const kind = l.a || (l.wall ? 'wire' : 'rail'), d = l.ad || l.d;
+    if (kind === 'none') continue;
+    if (kind === 'wire') { back += wire(d); continue; }
+    const ties = walk(flat(d, 3), 22).map(([x, y]) => `M${(x + 3).toFixed(1)},${(y - 8).toFixed(1)} L${(x - 1.5).toFixed(1)},${(y - 2.5).toFixed(1)}`).join(' ');
+    back += `<path class="tie" d="${ties}"/><g transform="translate(3 -8)"><path class="wo" d="${d}"/><path class="wb" d="${d}"/></g>`;
+    front += `<g transform="translate(-1.5 -2.5)"><path class="wo" d="${d}"/><path class="wf" d="${d}"/></g>`;
+  }
+  return { back, front };
+}
+function railY(T, x) {
+  let best = null;
+  for (const l of T.lines || []) {
+    if (l.wall || l.a) continue; const p = flat(l.d, 3);
+    for (let i = 1; i < p.length; i++) {
+      const [x0, y0] = p[i - 1], [x1, y1] = p[i];
+      if (x0 !== x1 && (x - x0) * (x - x1) <= 0) { const y = y0 + (y1 - y0) * (x - x0) / (x1 - x0); if (best == null || y > best) best = y; }
+    }
+  }
+  return best;
+}
+function splash(I, x) {
+  const els = $$('.splash', I.el); if (!els.length) return;
+  I.sp = ((I.sp || 0) + 1) % els.length; const e = els[I.sp];
+  e.setAttribute('cx', x); e.setAttribute('cy', 118); e.classList.remove('go'); void e.getBBox(); e.classList.add('go');
+}
+const flapArt = len => `<rect x="-2.2" y="0" width="4.4" height="${len}" rx="2.2" fill="#f2c21a" stroke="#6e5418" stroke-width="1"/><circle r="3.2" fill="#6e5418"/>`;
+const tube = len => `<rect x="-2.6" y="0" width="5.2" height="${len}" rx="2.6" fill="#cfd6dd" stroke="#4a4f56" stroke-width="1"/><path d="M-.9,3 V${len - 3}" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/><circle r="2.6" fill="#23262b"/>`;
+const blade = (a, c) => `<g transform="rotate(${a})"><rect x="0" y="-1.6" width="${PIN.r}" height="3.2" rx="1.6" fill="#23262b"/><ellipse cx="${PIN.r - 11}" cy="0" rx="11" ry="5.5" fill="${c}" stroke="#23262b" stroke-width="1"/></g>`;
+const paddle = a => `<g transform="rotate(${a})"><rect x="0" y="-2.4" width="${WHEEL.r}" height="4.8" rx="2" fill="#f2c21a" stroke="#6e5418" stroke-width="1.2"/></g>`;
+const spoke = (a, len, c) => `<g transform="rotate(${a})"><rect x="0" y="-2" width="${len}" height="4" rx="1.6" fill="${c}" stroke="#23262b" stroke-width="1"/></g>`;
+const cog = (r, n) => Array.from({ length: n }, (_, i) => `<rect x="${r - 3}" y="-3.2" width="8" height="6.4" rx="1.2" transform="rotate(${i * 360 / n})" fill="#f2c21a" stroke="#6e5418" stroke-width="1"/>`).join('')
+  + `<circle r="${r}" fill="#f2c21a" stroke="#6e5418" stroke-width="1.2"/><circle r="${r * .45}" fill="none" stroke="#6e5418" stroke-width="1.2"/><circle r="2.6" fill="#23262b"/>`;
+const KEYC = ['#d2362a', '#f2c21a', '#e4e2dc', '#3b8a64', '#f2c21a'];
+const keyLen = i => i === STAIR.n - 1 ? 296 - STAIR.x0 - i * STAIR.dx : STAIR.len;
+
+const COL = { red: '#d2362a', yellow: '#f2c21a', blue: '#2a58a0', green: '#3b8a64' };
+const FACE = { yellow: '#f2c21a', wood: '#d6b47f', blue: '#2a58a0', red: '#d2362a', green: '#3b8a64', ink: '#1d1f22', white: '#e4e2dc' };
+const beltArt = (() => {       // the belt runs round a roller under each end of its top run
+  const dx = BELT.x1 - BELT.x0, dy = BELT.y1 - BELT.y0, l = Math.hypot(dx, dy), r = BELT.r, ox = -dy / l * r, oy = dx / l * r;
+  const a = [BELT.x0 + ox, BELT.y0 + oy], b = [BELT.x1 + ox, BELT.y1 + oy], d = `M${a[0].toFixed(1)},${a[1].toFixed(1)} L${b[0].toFixed(1)},${b[1].toFixed(1)}`;
+  const roller = ([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r - .5}" fill="#d2362a" stroke="#23262b" stroke-width="1.2"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" fill="#23262b"/>`;
+  return wire(`M${b[0].toFixed(1)},${b[1].toFixed(1)} V168`) + wire(`M${((a[0] + b[0]) / 2).toFixed(1)},${((a[1] + b[1]) / 2).toFixed(1)} V168`)
+    + `<path d="${d}" stroke="#23262b" stroke-width="${2 * r + 3}" stroke-linecap="round"/><path d="${d}" stroke="#4a4f56" stroke-width="${2 * r - 3}" stroke-linecap="round"/>`
+    + `<path class="cleat" d="M${BELT.x0},${BELT.y0} L${BELT.x1},${BELT.y1}"/>` + roller(a) + roller(b);
+})();
+const drumArt = ([x0, x1, y], i) => { const c = i ? ['#2a58a0', '#1b3b6e'] : ['#d2362a', '#8f2018'];
+  return `<path d="M${x0 + 2},${y + 4} L${x0 + 9},168 H${x1 - 9} L${x1 - 2},${y + 4}Z" fill="${c[0]}" stroke="#23262b" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M${x0 + 5.5},${y + 14} H${x1 - 5.5}" stroke="#f2c21a" stroke-width="2.6"/><path d="M${x0 + 8},${y + 27} H${x1 - 8}" stroke="${c[1]}" stroke-width="2.6"/>
+    <g class="key" data-k="${i}"><rect x="${x0}" y="${y}" width="${x1 - x0}" height="6.5" rx="3.2" fill="#f3ead6" stroke="#23262b" stroke-width="1.2"/></g>`; };
+const SEAT = ['#d2362a', '#e4e2dc', '#2a58a0', '#f2c21a', '#3b8a64', '#e4e2dc'];
+const seatArt = k => { const r = FERRIS.r, d = `M${r - 17},0 A17,17 0 0 1 ${(r + 17 * Math.cos(.35)).toFixed(1)},${(-17 * Math.sin(.35)).toFixed(1)}`;   // a seat cups the ball from behind
+  return `<g transform="rotate(${k * 360 / FERRIS.n})"><path d="M0,0 H${r - 17}" stroke="#23262b" stroke-width="4.6"/><path d="M0,0 H${r - 17}" stroke="#c3c8ce" stroke-width="2.6"/>
+    <path d="${d}" fill="none" stroke="#23262b" stroke-width="7.6" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${SEAT[k % SEAT.length]}" stroke-width="5" stroke-linecap="round"/></g>`; };
+
+const BENCH = ['Starglyph', 'Ruin Keep', 'Tilescape', 'Anim Lab'];
+const WORDS = 'worldofwordsmundodepalavras';
+/* The ball counter is one number for everybody. It lives on carminatti.dev; this page adds to it and reads it back.
+   Without the server (offline, or a plain file server) the counter just keeps this browser's own count. */
+const API = (/\.github\.io$/.test(location.hostname) ? 'https://carminatti.dev' : '') + '/api/balls';
+let count = store.get('peg.count', 0), owed = 0, sendT = 0, busy = false, wait = 1200;
+const showCount = () => { for (const c of insts) if (c.t === 'counter') ART.counter.show(c); };
+async function syncCount() {
+  if (busy) return; busy = true; const n = owed; let ok = false;
+  try {
+    const r = await fetch(API, n ? { method: 'POST', body: JSON.stringify({ n }), headers: { 'content-type': 'text/plain' } } : { cache: 'no-store' });
+    const j = await r.json();
+    if (r.ok) { owed -= n; ok = true; }
+    if (Number.isFinite(j.count) && (r.ok || r.status === 429)) { count = j.count + owed; store.set('peg.count', count); showCount(); }
+  } catch {}
+  busy = false; wait = ok ? 1200 : Math.min(60000, wait * 2);
+  if (owed && !sendT) sendT = setTimeout(() => { sendT = 0; syncCount(); }, wait);
+}
+function countBall() {
+  count++; owed++; store.set('peg.count', count); showCount();
+  if (!sendT) sendT = setTimeout(() => { sendT = 0; syncCount(); }, wait);
+}
+setInterval(() => { if (!document.hidden && !owed) syncCount(); }, 30000);      // other people's balls
+addEventListener('pagehide', () => { if (owed) { try { if (navigator.sendBeacon(API, JSON.stringify({ n: owed }))) owed = 0; } catch {} } });
+
+/* ---------- how each piece looks (its physics is in machine.js) ----------
+   st: fixed art, mirrored with the piece.  dyn: parts that follow a Rapier body.  bar: what the base bar says. */
+const ART = {
+  start: { face: 'white', label: 'Start', posts: [128, 163, 192],
+    st: `<g class="gate"><path d="M141.5,59.5 L160,70" stroke="#6e5418" stroke-width="3.2" stroke-linecap="round"/><circle cx="141.5" cy="59.5" r="3.8" fill="#d9b24c" stroke="#6e5418" stroke-width="1.2"/></g>`,
+    html: `<button class="big" data-act="drop" aria-label="${tr('Drop a ball', 'Soltar uma bola')}"><span class="cap"></span></button>`,
+    thumb: `<circle cx="55" cy="63" r="45" fill="#2a2c30"/><circle cx="55" cy="58" r="33" fill="#e8392a" stroke="#6d0f09" stroke-width="2"/>`,
+    bar: `<span class="t">${tr('Drop a ball', 'Solte uma bola')}</span>`,
+    render(I, S) { I.el.classList.toggle('open', !!(S && S.m.open)); },
+  },
+  name: { face: 'blue', label: 'Name', posts: [30, 140, 250, 360, 470],
+    html: `<h1 class="name" aria-label="crmntt">${[...'crmntt'].map(c => `<span>${c}</span>`).join('')}</h1>`,
+    thumb: `<text x="250" y="104" text-anchor="middle" font-size="104" font-weight="900" fill="#f4f1e8" stroke="#1b3b6e" stroke-width="3" paint-order="stroke" style="font-variation-settings:'wdth' 125">crmntt</text>`,
+    bar: `<span>${tr('Small strange games and toys for the browser.', 'Jogos e brinquedos pequenos e estranhos para o navegador.')}</span>`,
+    init(I) { I.spans = $$('.name span', I.el); I.lc = []; I.near = []; },
+    measure(I) { const r = I.el.getBoundingClientRect(); I.lc = I.spans.map(s => { const q = s.getBoundingClientRect(); return (q.left + q.width / 2 - r.left) / r.width * 5; }); },
+    hop(I, i) { const s = I.spans[i]; s.classList.add('hop'); setTimeout(() => s.classList.remove('hop'), 170); },
+    wave(I) { I.spans.forEach((s, i) => setTimeout(() => ART.name.hop(I, i), reduce ? 0 : i * 70)); },
+    render(I, S) {       // each letter hops as a ball runs under it
+      if (!S) return;
+      I.lc.forEach((c, i) => {
+        const near = sim.balls.some(b => b.live && Math.abs(b.y - S.y - 1.5) < .2 && Math.abs(b.x - S.x - c) < .13);
+        if (near && !I.near[i]) { ART.name.hop(I, i); sfx.note(i); }
+        I.near[i] = near;
+      });
+    },
+  },
+  straight: { face: 'wood', label: 'Straight rail', posts: [40, 160] },
+  ramp: { face: 'wood', label: 'Ramp', posts: [24, 100, 176] },
+  turnDown: { face: 'wood', label: 'Turn down', posts: [16], st: wire('M88,6 V68') },
+  catch: { face: 'wood', label: 'Catch and turn', posts: [32, 78], st: wire('M96,1 V68') },
+  chute: { face: 'wood', label: 'Chute', st: wire('M33,22 H67') + wire('M33,60 H67') },
+  zigzag: { face: 'wood', label: 'Switchback', posts: [24, 100], st: wire('M110,73 V160') + wire('M194,22 V6 H110 V72') },
+  tunnel: { face: 'blue', label: 'Tunnel', posts: [16, 184],
+    st: `<rect x="40" y="24" width="120" height="46" rx="9" fill="#14161a"/>`,
+    front: `<rect x="40" y="22" width="120" height="50" rx="10" fill="#2a58a0" stroke="#1b3b6e" stroke-width="2"/>
+      <rect x="52" y="22" width="9" height="50" fill="#f2c21a"/><rect x="139" y="22" width="9" height="50" fill="#f2c21a"/>
+      <path d="M48,30 H152" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round"/>` },
+  spinner: { face: 'yellow', label: 'Spinner', posts: [28, 172], st: wire(`M${SPIN.cx},${SPIN.cy} V4 H164 V68`),
+    dyn: { spin: spoke(0, SPIN.r, '#d2362a') + spoke(120, SPIN.r, '#e4e2dc') + spoke(240, SPIN.r, '#2a58a0') + `<circle r="4.2" fill="#23262b"/><circle r="1.6" fill="#f2c21a"/>` } },
+  rattle: { face: 'red', label: 'Washboard', posts: [30, 100, 170] },
+  chimes: { face: 'white', label: 'Wind chimes', posts: [24, 100], st: wire('M46,22.3 L152,6 H168 V68'),
+    dyn: Object.fromEntries(CHIME.map(([, , len], i) => ['c' + i, tube(len)])) },
+  dominoes: { face: 'green', label: 'Dominoes', bar: '', span: [57, 192], st: wire('M292,8 V94'),
+    dyn: Object.fromEntries(Array.from({ length: DOM.n }, (_, i) => ['d' + i,
+      `<rect x="${-DOM.w / 2}" y="${-DOM.h / 2}" width="${DOM.w}" height="${DOM.h}" rx="1.3" fill="#f3f1ea" stroke="#1d1f22" stroke-width="1.2"/><rect x="${-DOM.w / 2 + 1.4}" y="-.8" width="${DOM.w - 2.8}" height="1.6" fill="#1d1f22"/>`])),
+  },
+  bell: { face: 'red', label: 'Bell', posts: [28, 172], st: wire('M162,68 V5 H100'),
+    dyn: { bell: `<rect x="-1.5" y="0" width="3" height="11" fill="#8a6400"/>
+      <path d="M0,9 c-9,0 -12.5,8 -12.5,17 v6 l-3.5,5 h32 l-3.5,-5 v-6 c0,-9 -3.5,-17 -12.5,-17z" fill="#f7d34a" stroke="#8a6400" stroke-width="1.5"/>
+      <path d="M-7.5,17 c-2,3 -2.5,6 -2.5,10" stroke="#fff6c8" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="0" cy="41" r="4" fill="#8a6400"/><circle r="3" fill="#23262b"/>` },
+  },
+  wheel: { face: 'yellow', label: 'Paddle wheel', posts: [22, 66, 186], st: wire(`M${WHEEL.cx},168 V${WHEEL.cy}`) + wire('M158,8 H190 V168'),
+    dyn: { wheel: [0, 90, 180, 270].map(paddle).join('') + `<circle r="${WHEEL.hub}" fill="#23262b"/><circle r="3.6" fill="#f2c21a"/>` },
+  },
+  pin: { face: 'green', label: 'Pinwheel', posts: [24, 176], st: wire(`M${PIN.cx},168 V${PIN.cy}`),
+    dyn: { pin: blade(0, '#f2c21a') + blade(90, '#d2362a') + blade(180, '#f3f1ea') + blade(270, '#2a58a0') + `<circle r="5" fill="#23262b"/>` },
+  },
+  gears: { face: 'ink', label: 'Gears', posts: [24, 176],
+    st: wire(`M${GEAR.cx},168 V${GEAR.cy}`) + wire(`M${GEAR.g2[0]},${GEAR.g2[1]} V30 H176 V168`) + `<g transform="translate(${GEAR.g2[0]} ${GEAR.g2[1]})"><g class="g2">${cog(GEAR.g2[2], 9)}</g></g>`,
+    dyn: { gear: Array.from({ length: GEAR.n }, (_, i) => spoke(i * 360 / GEAR.n, GEAR.r, '#e4e2dc')).join('') + `<circle r="${GEAR.hub}" fill="#d2362a" stroke="#23262b" stroke-width="1.2"/><circle r="2.6" fill="#23262b"/>` },
+    init(I) { I.g2 = $('.g2', I.el); },
+    render(I, S) { if (S) I.g2.setAttribute('transform', `rotate(${(-S.parts.gear.rotation() * (I.flip ? -1 : 1) * GEAR.r / GEAR.g2[2] * 57.2958 + 20).toFixed(1)})`); },
+  },
+  bulb: { face: 'ink', label: 'Light', posts: [18], st: wire('M82,168 V26 H50 V33') + wire(`M82,${FLAP.bulb[1]} H${FLAP.bulb[0]}`) +
+      `<g class="bulb" transform="translate(50 32)"><circle class="halo" cy="27" r="31" fill="rgba(255,226,122,.4)"/>
+        <rect x="-7" y="0" width="14" height="10" rx="2" fill="#9aa0a6" stroke="#4a4f56" stroke-width="1"/>
+        <path class="glass" d="M-6,10 C-6,15 -17,18 -17,29 a17,17 0 0 0 34,0 C17,18 6,15 6,10Z"/><path class="fil" d="M-4,11 V25 Q-2,31 0,25 Q2,31 4,25 V11"/></g>`,
+    dyn: { flap: flapArt(FLAP.bulb[2]) },
+    render(I, S) { I.el.classList.toggle('on', !!(S && S.m.lit)); },
+  },
+  saltwake: { face: 'blue', label: 'Saltwake', posts: [14, 44, 276],
+    st: `<rect x="58" y="118" width="164" height="50" fill="#1b3b6e"/>
+      <ellipse class="splash" rx="12" ry="5"/><ellipse class="splash" rx="12" ry="5"/><ellipse class="splash" rx="12" ry="5"/>
+      <g class="fish" opacity="0"><g transform="translate(-6 0) scale(1.7)"><path d="M-16,0 C-8,-9 8,-9 16,0 C8,9 -8,9 -16,0Z" fill="#f2c21a" stroke="#6e5418" stroke-width=".8"/>
+        <path d="M-15,0 L-27,-8 L-23,0 L-27,8Z" fill="#f2c21a" stroke="#6e5418" stroke-width=".8"/><circle cx="9" cy="-2" r="2" fill="#1d1f22"/></g>
+        <circle class="held" cx="26" cy="0" r="15" fill="url(#pearl)"/></g>`,
+    front: `<rect x="58" y="118" width="164" height="50" fill="rgba(46,96,172,.5)"/><path d="M58,118 q10.25,-5 20.5,0 t20.5,0 t20.5,0 t20.5,0 t20.5,0 t20.5,0 t20.5,0 t20.5,0" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.6"/>`,
+    bar: `<span class="t">Saltwake</span><a class="lnk r" href="https://fishing.carminatti.dev" title="${tr('Pixel-art fishing in 3D. Cast a line with your friends.', 'Pesca em pixel art 3D. Jogue a linha com os amigos.')}">${tr('Play Saltwake', 'Jogar Saltwake')}</a>`,
+    init(I) { I.fish = $('.fish', I.el); I.held = $('.held', I.el); },
+    render(I, S) {
+      const m = S && S.m, on = !!m && m.ph === 'jump';
+      I.fish.setAttribute('opacity', on ? 1 : 0); if (!on) return;
+      const f = fishPose(Math.min(1, m.u));
+      I.fish.setAttribute('transform', `translate(${f.x.toFixed(1)} ${f.y.toFixed(1)}) rotate(${(f.a * 57.2958).toFixed(1)})`);
+      I.held.setAttribute('opacity', m.held ? 1 : 0);
+    },
+  },
+  wow: { face: 'white', label: 'World of Words', posts: [28, 272], st: wire('M150,168 V126'),
+    html: `<div class="disc"><pre class="globe" aria-hidden="true"></pre></div>`,
+    thumb: `<circle cx="150" cy="67" r="63" fill="#ece9e1" stroke="#aaa69c" stroke-width="2"/><path d="M112,48 q20,-22 44,-8 q-6,22 -26,20z M150,84 q24,-14 40,2 q-12,20 -32,16z M118,82 q10,-6 16,4 q-8,10 -16,-4z" fill="#3b8a64"/>`,
+    bar: `<span class="t">World of Words</span><a class="lnk r" href="https://world-of-words.carminatti.dev${tr('', '/pt/')}" title="${tr('A spinning globe, written in words.', 'Um globo girando, escrito em palavras.')}">${tr('Spin it', 'Girar')}</a>`,
+    init(I) { I.pre = $('.globe', I.el); I.g = { rot: 0, boost: 0, acc: 0, was: false }; ART.wow.draw(I); },
+    render(I, S, dt) {      // a ball rolling underneath sets the globe spinning
+      const g = I.g, under = !!S && sim.balls.some(b => b.live && b.x > S.x && b.x < S.x + 3 && Math.abs(b.y - S.y - 1.5) < .2);
+      if (under) { g.boost = 1; if (!g.was) sfx.globe(); } g.was = under;
+      if (reduce && !g.boost) return;
+      g.rot += dt * (.25 + g.boost * 6); g.boost = Math.max(0, g.boost - dt * .9);
+      g.acc += dt; if (g.acc > .05) { g.acc = 0; ART.wow.draw(I); }
+    },
+    draw(I) {
+      const R = 11, C = 19, rot = I.g.rot; let out = '';
+      for (let r = 0; r < R; r++) {
+        for (let c = 0; c < C; c++) {
+          const x = (c + .5) / C * 2 - 1, y = (r + .5) / R * 2 - 1;
+          if (x * x + y * y > 1) { out += ' '; continue; }
+          const z = Math.sqrt(1 - x * x - y * y), lat = Math.asin(-y), lon = Math.atan2(x, z) + rot;
+          const land = Math.sin(lon * 2 + 1) * Math.cos(lat * 3) + Math.sin(lon * 3.7 + lat * 2.1) * .55 + Math.cos(lon * 1.3 - lat * 4) * .35 > .15;
+          if (land) out += z < .3 ? '.' : WORDS[Math.floor(((lon % 6.2832) + 6.2832) * 4 + r * 7) % WORDS.length];
+          else out += '<b>' + (z > .5 ? '·' : '.') + '</b>';
+        }
+        out += '\n';
+      }
+      I.pre.innerHTML = out;
+    },
+  },
+  bench: { face: 'yellow', label: 'On the bench', posts: [40, 150], st: wire(`M262,68 V${FLAP.bench[1]} H${FLAP.bench[0]}`),
+    dyn: { flap: flapArt(FLAP.bench[2]) },
+    bar: `<span class="t">${tr('On the bench', 'Na bancada')}</span><span class="tape"><ul>${BENCH.map(b => `<li>${b}</li>`).join('')}</ul></span>`,
+    init(I) { I.i = 0; I.ul = $('ul', I.el); },
+    next(I) { I.i = (I.i + 1) % BENCH.length; I.ul.style.transform = `translateY(${-I.i * 1.3}em)`; },
+  },
+  counter: { face: 'ink', label: 'Ball counter', posts: [28, 172], st: wire(`M128,68 V${FLAP.counter[1]} H${FLAP.counter[0]}`),
+    dyn: { flap: flapArt(FLAP.counter[2]) },
+    bar: `<span class="drums">${('<span class="drum"><div>' + [...'0123456789'].map(n => `<span>${n}</span>`).join('') + '</div></span>').repeat(6)}</span><span>${tr('balls', 'bolas')}</span>`,
+    init(I) { I.dr = $$('.drum > div', I.el); ART.counter.show(I); },
+    show(I) { const s = String(count % 1000000).padStart(6, '0'); I.dr.forEach((d, i) => d.style.transform = `translateY(${-(+s[i]) * 1.3}em)`); },
+  },
+  lift: { face: 'red', label: 'Lift', posts: [8],
+    st: `<circle cx="86" cy="58" r="5" fill="#f2c21a" stroke="#6e5418" stroke-width="1.2"/><rect class="stop" x="${LIFT.gate[0] - 2}" y="${LIFT.gate[1] + 9}" width="4" height="18" rx="1.5" fill="#f2c21a" stroke="#6e5418" stroke-width="1"/>`,
+    dyn: { tray: `<path d="M${-LIFT.len},0 H0 V4.6 H${-LIFT.len}Z" fill="#f2c21a" stroke="#6e5418" stroke-width="1.2" stroke-linejoin="round"/><circle cx="-3" cy="2.3" r="1.4" fill="#6e5418"/>` },
+    init(I) { I.stop = $('.stop', I.el); I.stop.style.transition = 'transform .15s'; },
+    render(I, S) { const up = !!(S && S.m.away); if (I.up !== up) { I.up = up; I.stop.style.transform = up ? 'translateY(-16px)' : ''; } },   // a pin holds the next ball while the tray is away
+  },
+  plinko: { face: 'green', label: 'Pegs', st: PLINKO.map(([x, y]) => `<path class="post" d="M${x + 2},${y + 2} L${x + 5},${y + 8}"/><circle cx="${x}" cy="${y}" r="4.6" fill="#d9b24c" stroke="#6e5418" stroke-width="1.2"/><circle cx="${x - 1.2}" cy="${y - 1.4}" r="1.3" fill="#fff6c8"/>`).join('') },
+  stairs: { face: 'blue', label: 'Chime stairs', posts: [20],
+    st: Array.from({ length: STAIR.n }, (_, i) => { const x = STAIR.x0 + i * STAIR.dx, y = STAIR.y0 + i * STAIR.dy, len = keyLen(i); return `<path class="post" d="M${x + len / 2},${y + 6} V170"/>`; }).join('')
+      + Array.from({ length: STAIR.n }, (_, i) => { const x = STAIR.x0 + i * STAIR.dx, y = STAIR.y0 + i * STAIR.dy, len = keyLen(i);
+        return `<g transform="translate(${x} ${y}) rotate(${(Math.atan2(STAIR.rise, len) * 57.2958).toFixed(2)})"><g class="key" data-k="${i}"><rect x="0" y="0" width="${len}" height="7.5" rx="2.6" fill="${KEYC[i]}" stroke="#23262b" stroke-width="1.2"/><circle cx="5.5" cy="3.7" r="1.4" fill="#23262b"/><circle cx="${len - 5.5}" cy="3.7" r="1.4" fill="#23262b"/></g></g>`; }).join(''),
+    init(I) { I.keys = $$('.key', I.el); },
+    hit(I, i) { const k = I.keys[i]; if (!k) return; k.classList.add('hit'); setTimeout(() => k.classList.remove('hit'), 90); },
+  },
+  loop: { face: 'red', label: 'Loop the loop', posts: [64, 128, 286], st: wire('M51,22 V172') + wire('M51,96 L123,178') + wire(`M${LOOP.cx + LOOP.r},${LOOP.cy} H262 V268`) },
+  belt: { face: 'ink', label: 'Conveyor', st: beltArt,
+    init(I) { I.cl = $('.cleat', I.el); },
+    render(I) { I.cl.style.strokeDashoffset = (-(sim.t * BELT.v * 100) % 18).toFixed(1); },
+  },
+  paint: { face: 'white', label: 'Paint pot', posts: [24, 176],
+    st: wire('M146,68 V9 H100') + `<rect class="pour" x="92" y="24" width="16" height="48"/>
+      <rect x="84" y="4" width="32" height="22" rx="3" fill="#e4e2dc" stroke="#23262b" stroke-width="1.2"/><rect class="pour" x="84.6" y="10" width="30.8" height="9"/><path d="M84,10 H116 M84,19 H116" stroke="#23262b" stroke-width="1"/>`,
+    front: `<rect class="pour" x="92" y="26" width="16" height="44" opacity=".85"/><path d="M79,71 H121 L116,82 H84Z" fill="#23262b"/><rect class="pour" x="83" y="71" width="34" height="3.5"/>`,
+    init(I) { I.pi = -1; },
+    render(I, S) {        // the pot shows the colour the next ball will get
+      const i = S ? S.m.i : 0; if (I.pi === i) return; I.pi = i;
+      const c = COL[PAINT[i % PAINT.length]]; I.el.style.setProperty('--pc', c); I.fg.style.setProperty('--pc', c);
+    },
+    hit(I) { I.el.classList.remove('splat'); I.fg.classList.remove('splat'); void I.el.offsetWidth; I.el.classList.add('splat'); I.fg.classList.add('splat'); },
+  },
+  drums: { face: 'yellow', label: 'Bongos', posts: [270], st: wire('M64,10 H7 V168') + DRUM.map(drumArt).join(''),
+    init(I) { I.keys = $$('.key', I.el); },
+  },
+  ferris: { face: 'blue', label: 'Big wheel', posts: [250],
+    st: wire(`M${FERRIS.cx},${FERRIS.cy} L104,268`) + wire(`M${FERRIS.cx},${FERRIS.cy} L196,268`),
+    dyn: { wheel: `<circle r="${FERRIS.r - 30}" fill="none" stroke="#23262b" stroke-width="4.6"/><circle r="${FERRIS.r - 30}" fill="none" stroke="#eceef1" stroke-width="2.6"/>`
+      + Array.from({ length: FERRIS.n }, (_, k) => seatArt(k)).join('') + `<circle r="13" fill="#f2c21a" stroke="#6e5418" stroke-width="1.4"/><circle r="4" fill="#23262b"/>` },
+  },
+  basket: { face: 'green', label: 'Basket', posts: [18],
+    st: `<g class="flag"><rect x="148.7" y="16" width="2.8" height="52" fill="#e9e7e1" stroke="#23262b" stroke-width=".8"/><path d="M151.5,17 L177,26.5 L151.5,36Z" fill="#f2c21a" stroke="#6e5418" stroke-width="1"/></g>`,
+    bar: `<a class="lnk r" href="https://github.com/crmntt">${tr('crmntt on GitHub', 'crmntt no GitHub')}</a>`,
+    render(I, S) { I.el.classList.toggle('won', !!(S && S.m.won)); },
+  },
+  controls: { face: 'white', label: 'Controls', fixed: true,
+    plate: `<p id="status">${tr('Ready.', 'Pronto.')}</p><p>${tr('Click to drop a ball. Drag pieces to rebuild the run. More in Parts.', 'Clique para soltar uma bola. Arraste as peças para refazer a pista. Mais em Peças.')}</p>
+      <div><button class="btn" data-act="reset">${tr('Reset', 'Restaurar')}</button><button class="btn" data-act="sound"></button>
+        <a class="btn" data-lang="${tr('pt', 'en')}" href="${tr('/pt/', '/')}" hreflang="${tr('pt-BR', 'en')}" lang="${tr('pt-BR', 'en')}" aria-label="${tr('Versão em português', 'English version')}">${tr('PT', 'EN')}</a></div>`,
+    init(I) { const b = $('[data-act="sound"]', I.el); b.textContent = soundLabel(); b.setAttribute('aria-pressed', soundOn); } },
+};
+const soundLabel = () => soundOn ? tr('Sound on', 'Com som') : tr('Sound off', 'Sem som');
+if (PT) {
+  const L = { start: 'Início', name: 'Nome', straight: 'Trilho reto', ramp: 'Rampa', turnDown: 'Curva para baixo', catch: 'Apara e vira', chute: 'Calha', zigzag: 'Vaivém', tunnel: 'Túnel',
+    spinner: 'Girador', rattle: 'Reco-reco', chimes: 'Sinos de vento', dominoes: 'Dominós', bell: 'Sino', wheel: 'Roda de pás', pin: 'Cata-vento', gears: 'Engrenagens', bulb: 'Luz',
+    saltwake: 'Saltwake', wow: 'World of Words', bench: 'Na bancada', counter: 'Contador de bolas', lift: 'Elevador', plinko: 'Pinos', stairs: 'Escada sonora', loop: 'Looping',
+    belt: 'Esteira', paint: 'Pote de tinta', drums: 'Bongôs', ferris: 'Roda-gigante', basket: 'Cesta', controls: 'Controles' };
+  for (const t in ART) ART[t].label = L[t] || ART[t].label;
+  for (const [sel, txt] of [['#tray h2', 'Peças'], ['#tray [data-act="close"]', 'Fechar'], ['#tray h3:nth-of-type(1)', 'Trilhos'], ['#tray h3:nth-of-type(2)', 'Máquinas'], ['#away', 'Solte para guardar'], ['#tab span', 'Peças'],
+    ['#tray p', 'Arraste uma peça para o quadro, quantas quiser de cada. Arraste de volta para cá para guardar. Dois cliques na barra de uma peça a viram.']]) $(sel).textContent = txt;
+  $('#board').setAttribute('aria-label', 'Pista de bolinhas num quadro perfurado'); $('#drawer').setAttribute('aria-label', 'Gaveta de peças');
+}
+
+/* ---------- the pieces: made on demand, so there can be any number of each ---------- */
+const inner = $('#inner'), board = $('#board'), ghost = $('#ghost'), fx = $('#fx'), frontSvg = $('#front'), root = document.documentElement;
+const sim = new Sim(RAPIER);
+let insts = [], byId = {}, seq = 0;
+let mode, L, cell = 60, drag = null, edge = { x0: 0, x1: 20, y1: 11 };
+const postsOf = (T, Ar) => (Ar.posts || []).map(x => { const y = railY(T, x); return y == null ? '' : `<path class="post" d="M${x + 3},${(y - 8).toFixed(1)} V${T.h * 100 - 30}"/>`; }).join('');
+function make(t, x = 0, y = 0, flipped = false) {
+  const T = TYPES[t], Ar = ART[t], id = 'p' + (++seq), I = { id, t, x, y, flip: !!flipped, last: {}, pe: {} };
+  const wr = wires(T), vb = `viewBox="0 0 ${T.w * 100} ${T.h * 100}" preserveAspectRatio="none" aria-hidden="true"`;
+  const dyn = Object.entries(Ar.dyn || {}).map(([k, s]) => `<g data-p="${k}"><g class="mir">${s}</g></g>`).join('');
+  const el = document.createElement('section');
+  el.className = `mod f-${Ar.face}`; el.dataset.id = id; el.dataset.t = t; el.tabIndex = 0;
+  el.setAttribute('aria-label', `${Ar.label}. ${tr('Arrow keys move it', 'As setas movem')}${Ar.fixed ? '' : tr(', F flips it, Delete puts it away', ', F vira, Delete guarda')}.`);
+  el.innerHTML = (Ar.plate ? `<div class="plate">${'<i class="bolt"></i>'.repeat(4)}${Ar.plate}</div>` : `<div class="bar"><i class="bolt"></i><i class="bolt"></i>${Ar.bar || ''}</div>`)
+    + `<svg class="pv" ${vb}><g class="flipg">${postsOf(T, Ar)}${Ar.st || ''}${wr.back}</g></svg>`
+    + (dyn ? `<svg class="pv" ${vb}>${dyn}</svg>` : '') + (Ar.html || '');
+  inner.insertBefore(el, fx); I.el = el; I.bar = $('.bar', el); I.bolts = $$('.bolt', el);
+  for (const g of $$('[data-p]', el)) I.pe[g.dataset.p] = g;
+  I.fg = document.createElementNS(NS, 'g'); I.fg.innerHTML = `<g class="flipg">${wr.front}${Ar.front || ''}</g>`; frontSvg.appendChild(I.fg);
+  insts.push(I); byId[id] = I;
+  if (Ar.init) Ar.init(I);
+  applyFlip(I); size(I); place(I); fit(I);
+  if (Ar.measure) requestAnimationFrame(() => { if (byId[id]) Ar.measure(I); });
+  return I;
+}
+/* Text has to stay inside its bar or plate: what does not fit is set narrower (the typeface has a width axis), then smaller. */
+function spills(el) {
+  const r = el.getBoundingClientRect(), cs = getComputedStyle(el), l = r.left + parseFloat(cs.paddingLeft) - .7, rt = r.right - parseFloat(cs.paddingRight) + .7;
+  for (const k of el.querySelectorAll(':scope > :not(.bolt), :scope > div > *')) {
+    const q = k.getBoundingClientRect(); if (!q.width) continue;
+    if (q.left < l || q.right > rt || q.top < r.top + .5 || q.bottom > r.bottom - .5) return true;
+  }
+  return false;
+}
+function fit(I) {
+  const el = I.bar || $('.plate', I.el); if (!el || !el.children.length) return;
+  el.style.fontSize = '';
+  for (const sq of [0, 8, 16, 24, 32, 38]) { el.style.setProperty('--sq', sq); if (!spills(el)) return; }
+  for (const f of [.94, .88, .82, .76, .7, .64]) { el.style.fontSize = ((I.bar ? .165 : .136) * f * cell).toFixed(2) + 'px'; if (!spills(el)) return; }
+}
+function destroy(I) { I.el.remove(); I.fg.remove(); delete byId[I.id]; insts.splice(insts.indexOf(I), 1); }
+const size = I => { const T = TYPES[I.t]; I.el.style.width = T.w * cell + 'px'; I.el.style.height = T.h * cell + 'px'; I.pk = ''; };
+
+const key = () => 'peg.b3.' + mode;
+const placedOf = I => ({ id: I.id, t: I.t, x: I.x, y: I.y, flip: I.flip });
+const placed = () => insts.map(placedOf);
+function taken(x, y, w, h, skip) {
+  if (x < 0 || y < 0 || x + w > L.cols || y + h > L.rows) return true;
+  return insts.some(o => { if (o === skip) return false; const Q = TYPES[o.t]; return x < o.x + Q.w && o.x < x + w && y < o.y + Q.h && o.y < y + h; });
+}
+const overlaps = (I, x, y) => taken(x, y, TYPES[I.t].w, TYPES[I.t].h, I);
+const hole = v => `calc(var(--cell) * ${v.toFixed(3)})`;
+function applyFlip(I) {
+  const T = TYPES[I.t], W = T.w * 100, f = I.flip ? `translate(${W} 0) scale(-1 1)` : '';
+  for (const g of [...$$('.flipg', I.el), ...$$('.flipg', I.fg)]) g.setAttribute('transform', f);
+  for (const g of $$('.mir', I.el)) g.setAttribute('transform', I.flip ? 'scale(-1 1)' : '');
+  I.el.classList.toggle('flipped', I.flip);
+  if (I.bar) {          // the bar, and its two pegs on the board's holes nearest its ends
+    const [a, b] = ART[I.t].span || [3, W - 3], l = (I.flip ? W - b : a) / 100, r = (I.flip ? W - a : b) / 100;
+    I.bar.style.left = l / T.w * 100 + '%'; I.bar.style.right = (T.w - r) / T.w * 100 + '%';
+    const h0 = Math.ceil((l + .07 - .25) * 2) / 2 + .25, h1 = Math.floor((r - .07 - .25) * 2) / 2 + .25;
+    I.bolts[0].style.left = hole(h0 - l); I.bolts[1].style.left = hole(h1 - l);
+  } else I.bolts.forEach((b, i) => { b.style.left = hole((i % 2 ? T.w - .25 : .25) - .04); b.style.top = hole((i < 2 ? .32 : .82) - .05); });
+}
+/* a layout is a list of [type, column, row, flipped] */
+const defaults = () => Object.entries(L.pos).map(([id, p]) => [PIECES[id], p[0], p[1], p[2] ? 1 : 0]);
+function valid(s) {
+  if (!Array.isArray(s) || !s.length) return false; let ctl = 0; const seen = [];
+  for (const p of s) {
+    if (!Array.isArray(p)) return false; const [t, x, y] = p, T = TYPES[t];
+    if (!T || !ART[t] || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + T.w > L.cols || y + T.h > L.rows) return false;
+    if (seen.some(r => x < r[0] + r[2] && r[0] < x + T.w && y < r[1] + r[3] && r[1] < y + T.h)) return false;
+    seen.push([x, y, T.w, T.h]); if (t === 'controls') ctl++;
+  }
+  return ctl === 1;
+}
+function build(list) { for (const I of [...insts]) destroy(I); for (const [t, x, y, f] of list) make(t, x, y, !!f); }
+const save = () => store.set(key(), insts.map(I => [I.t, I.x, I.y, I.flip ? 1 : 0]));
+function place(I) {             // a piece is drawn where the machine has it, so a carried piece and what rides on it stay together
+  const S = sim.by[I.id], px = (S ? S.x : I.x) * cell, py = (S ? S.y : I.y) * cell, k = px.toFixed(1) + ' ' + py.toFixed(1);
+  if (I.pk === k) return; I.pk = k;
+  I.el.style.left = px + 'px'; I.el.style.top = py + 'px';
+  I.fg.style.transform = `translate(${px}px,${py}px) scale(${cell / 100})`;
+}
+function layout() {
+  const nm = innerWidth / innerHeight < .9 ? 'port' : 'land', turned = nm !== mode;
+  if (turned) { mode = nm; L = LAYOUTS[nm]; root.classList.toggle('port', nm === 'port'); }
+  const W = board.clientWidth, Hh = innerHeight, port = mode === 'port', m = port ? 0 : Math.max(8, Math.min(W, Hh) * .02);
+  cell = Math.floor(port ? W / L.cols : Math.min((W - m) / L.cols, (Hh - m) / L.rows));
+  root.style.setProperty('--cell', cell + 'px');
+  inner.style.width = L.cols * cell + 'px'; inner.style.height = L.rows * cell + 'px';
+  const ox = Math.round((W - L.cols * cell) / 2), oy = port ? 0 : Math.round((Hh - L.rows * cell) / 2);
+  inner.style.left = ox + 'px'; inner.style.top = oy + 'px';
+  board.style.setProperty('--ox', ox + 'px'); board.style.setProperty('--oy', oy + 'px');
+  edge = { x0: -ox / cell, x1: (W - ox) / cell, y1: port ? L.rows : (Hh - oy) / cell };      // lost balls stop at the board's edges
+  if (turned) { cancelDrag(); const s = store.get(key(), null); build(valid(s) ? s : defaults()); } else { insts.forEach(size); insts.forEach(fit); }
+  resetMachine(); insts.forEach(place);
+  requestAnimationFrame(measure);
+}
+const measure = () => { for (const I of insts) if (I.t === 'name') ART.name.measure(I); };
+
+/* ---------- the machine and the page ---------- */
+const MSG = PT ? { ready: 'Pronto.', running: 'Rolando…', done: 'Chegou na cesta.', lost: 'Uma bola caiu. Feche o vão e solte de novo.', stuck: 'A bola parou. Dê mais queda e tente de novo.' }
+  : { ready: 'Ready.', running: 'Rolling…', done: 'Made it to the basket.', lost: 'A ball fell off. Close the gap and drop again.', stuck: 'The ball stopped. Give it more of a drop, then try again.' };
+const inBasket = k => tr(`${k} balls in the basket.`, `${k} bolas na cesta.`);
+function say(t, quiet) { $('#status').textContent = t; if (!quiet) $('#live').textContent = t; const c = insts.find(I => I.t === 'controls'); if (c) fit(c); }
+function setStatus(s) { say(s === 'done' && sim.won > 1 ? inBasket(sim.won) : MSG[s], s === 'running'); }
+const drawn = new Set();
+function clearBalls() { $('#balls').innerHTML = ''; $('#shadows').innerHTML = ''; drawn.clear(); }
+function resetMachine() { cancelDrag(); sim.reset(placed(), edge); clearBalls(); }
+function press() {              // the red button: start the run, or send one more ball after the others
+  for (const b of $$('.big')) { b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 200); }
+  sfx.press();
+  cancelDrag(); if (sim.press(placed())) clearBalls();
+  follow.hold = 0;
+}
+function dropBall(x, y) { sim.ball(x, y); sfx.cork(); }
+let hitT = 0;
+function handle(e) {
+  const I = byId[e.id];
+  switch (e.n) {
+    case 'status': setStatus(e.s); break;
+    case 'hit': { const now = performance.now(); if (now - hitT > 40) { hitT = now; e.v > 3.5 ? sfx.thud(e.v) : sfx.tink(e.v, e.kind); } break; }
+    case 'roll': rollLevel = Math.min(1, Math.max(rollLevel, e.v / 6)); break;
+    case 'clack': sfx.clack(e.i); break;
+    case 'knock': sfx.knock(); break;
+    case 'ding': sfx.ding(); break;
+    case 'tick': sfx.tick(); break;
+    case 'rattle': sfx.rattle(); break;
+    case 'whirr': sfx.whirr(e.small); break;
+    case 'loop': sfx.whoosh(); break;
+    case 'lift': sfx.ratchet(); break;
+    case 'pop': sfx.cork(); break;
+    case 'bulb': sfx.pop(); break;
+    case 'note': sfx.note(STAIR.n - 1 - e.i); if (I) ART.stairs.hit(I, e.i); break;
+    case 'drum': sfx.drum(e.i); if (I) ART.stairs.hit(I, e.i); break;
+    case 'paint': sfx.splat(); if (I) ART.paint.hit(I); break;
+    case 'belt': sfx.belt(); break;
+    case 'ferris': sfx.fair(); break;
+    case 'chime': sfx.chime(e.i); break;
+    case 'bench': if (I) ART.bench.next(I); sfx.tick(); sfx.pop(); break;
+    case 'count': countBall(); sfx.tick(); break;
+    case 'splash': if (I) splash(I, e.x); if (!e.soft) sfx.splash(); break;
+    case 'fell': if (!sim.won) say(MSG.lost); break;
+    case 'won':
+      if (e.k === 1) { sfx.win(); for (const c of insts) if (c.t === 'name') ART.name.wave(c); } else sfx.again();
+      say(e.k > 1 ? inBasket(e.k) : MSG.done); break;
+  }
+}
+function ballEl(b) {
+  const r = RB * cell, g = document.createElementNS(NS, 'g'), sh = document.createElementNS(NS, 'ellipse');
+  g.innerHTML = `<circle r="${r}" fill="url(#${b.kind})"/><g class="spin"><circle r="${r * .2}" cx="${r * .52}" fill="rgba(0,0,0,.2)"/></g><circle r="${r * .16}" cx="${-r * .38}" cy="${-r * .42}" fill="rgba(255,255,255,.75)"/>`;
+  sh.setAttribute('rx', r); sh.setAttribute('ry', r * .7); sh.setAttribute('fill', 'rgba(20,8,0,.4)'); sh.setAttribute('filter', 'url(#blur)');
+  $('#balls').appendChild(g); $('#shadows').appendChild(sh);
+  b.el = g; b.sh = sh; b.kd = b.kind; b.spin = $('.spin', g); drawn.add(b);
+}
+function render(dt) {
+  for (const I of insts) {
+    const S = sim.by[I.id], Ar = ART[I.t];
+    place(I);
+    if (S) for (const k in I.pe) {
+      const q = S.parts[k]; if (!q) continue;
+      const p = q.translation(), s = `translate(${((p.x - S.x) * 100).toFixed(1)} ${((p.y - S.y) * 100).toFixed(1)}) rotate(${(q.rotation() * 57.2958).toFixed(1)})`;
+      if (I.last[k] !== s) { I.last[k] = s; I.pe[k].setAttribute('transform', s); }
+    }
+    if (Ar.render) Ar.render(I, S, dt);
+  }
+  for (const b of sim.balls) {
+    if (!b.live) continue;
+    if (!b.el) ballEl(b);
+    if (b.kd !== b.kind) { b.kd = b.kind; b.el.firstChild.setAttribute('fill', `url(#${b.kind})`); }      // fresh from the paint pot
+    const x = b.x * cell, y = b.y * cell;
+    b.el.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`); b.el.setAttribute('opacity', b.op);
+    b.spin.setAttribute('transform', `rotate(${(b.rot * 57.2958).toFixed(1)})`);
+    b.sh.setAttribute('cx', x + cell * .05); b.sh.setAttribute('cy', y + cell * .1); b.sh.setAttribute('opacity', b.op);
+  }
+  for (const b of drawn) if (!b.live) { b.el.remove(); b.sh.remove(); drawn.delete(b); }
+}
+
+/* On a phone the view follows the ball down the board. A touch or a scroll of your own takes over for a moment. */
+const follow = { y: 0, hold: 0, ball: null };
+function followBall(dt, now) {
+  if (mode !== 'port' || sim.status !== 'running' || now < follow.hold || (drag && drag.live)) { follow.y = board.scrollTop; return; }
+  let best = null;
+  for (const b of sim.balls) if (b.live && !b.home && b.out == null && Math.hypot(b.vx, b.vy) > .25 && (!best || b.y > best.y)) best = b;
+  if (best) follow.ball = best;
+  const b = follow.ball; if (!b || !b.live) return;
+  const max = board.scrollHeight - board.clientHeight, want = Math.max(0, Math.min(max, b.y * cell - board.clientHeight * .42));
+  follow.y += (want - follow.y) * (reduce ? 1 : 1 - Math.exp(-dt * 4.5));
+  board.scrollTop = follow.y;
+}
+const letGo = ms => { follow.hold = performance.now() + ms; };
+board.addEventListener('wheel', () => letGo(2500), { passive: true });
+board.addEventListener('touchstart', () => letGo(60000), { passive: true });
+board.addEventListener('touchend', () => letGo(1800), { passive: true });
+
+let last = performance.now(), acc = 0;
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; acc += dt;
+  while (acc >= H) { sim.step(); acc -= H; }
+  for (const e of sim.drain()) handle(e);
+  render(dt); followBall(dt, now); rollSound(dt); requestAnimationFrame(loop);
+}
+
+/* ---------- drag, drop, flip, keys, and the parts drawer ---------- */
+function flip(I) {
+  if (ART[I.t].fixed) return;
+  I.flip = !I.flip; applyFlip(I); fit(I); save(); sfx.pop(); I.last = {}; sim.remove(I.id); sim.add(placedOf(I));
+}
+const cellAt = e => { const r = inner.getBoundingClientRect(); return { x: (e.clientX - r.left) / cell, y: (e.clientY - r.top) / cell }; };
+const drawer = $('#drawer'), tab = $('#tab'), tray = $('#tray');
+function tabText() { tab.firstElementChild.textContent = root.classList.contains('carry') ? tr('Put away', 'Guardar') : root.classList.contains('drawer') ? tr('Close', 'Fechar') : tr('Parts', 'Peças'); }
+function openDrawer(on) { root.classList.toggle('drawer', on); tray.inert = !on; tab.setAttribute('aria-expanded', on); tabText(); }
+const overDrawer = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return !!(el && el.closest('#drawer')); };
+function lift() {
+  const I = drag.I; drag.live = true; drag.wait = false;
+  I.el.classList.add('lifted'); ghost.style.display = 'block'; sfx.pop(); root.classList.add('carry'); tabText();
+  try { board.setPointerCapture(drag.pid); } catch {}
+  if (drag.touch && navigator.vibrate) navigator.vibrate(8);
+  carry(drag.last);
+}
+function pull(e) {                // a new piece comes out of the drawer already in the hand; the drawer gets out of the way
+  const t = drag.fresh, T = TYPES[t], p = cellAt(e);
+  drag.ox = T.w / 2; drag.oy = T.h - .3;
+  const I = make(t, p.x - drag.ox, p.y - drag.oy); sim.add(placedOf(I));
+  drag.I = I; openDrawer(false); lift();
+}
+function carry(e) {              // the piece chases the pointer inside the machine; the ghost shows the cell it will settle in
+  const I = drag.I, T = TYPES[I.t], p = cellAt(e);
+  const tx = Math.max(-.6, Math.min(L.cols - T.w + .6, p.x - drag.ox)), ty = Math.max(-.6, Math.min(L.rows - T.h + .6, p.y - drag.oy));
+  sim.moveTo(I.id, tx, ty);
+  drag.gx = Math.max(0, Math.min(L.cols - T.w, Math.round(tx))); drag.gy = Math.max(0, Math.min(L.rows - T.h, Math.round(ty)));
+  drag.ok = !overlaps(I, drag.gx, drag.gy);
+  drag.away = !ART[I.t].fixed && overDrawer(e);      // held over the drawer: letting go puts it away
+  root.classList.toggle('away', drag.away);
+  Object.assign(ghost.style, { left: drag.gx * cell + 'px', top: drag.gy * cell + 'px', width: T.w * cell + 'px', height: T.h * cell + 'px', display: drag.away ? 'none' : 'block' });
+  ghost.classList.toggle('bad', !drag.ok);
+  if (mode === 'port') { const m = 70, y = e.clientY; drag.pan = y < m ? (y - m) / m : y > innerHeight - m ? (y - innerHeight + m) / m : 0; }
+}
+function putAway(I) { sim.remove(I.id); destroy(I); save(); sfx.pop(); }
+function settle(d, keep) {
+  clearTimeout(d.timer); if (!d.live) return;
+  const I = d.I; I.el.classList.remove('lifted'); ghost.style.display = 'none'; root.classList.remove('carry', 'away'); tabText();
+  if (d.fresh && keep && (d.away || d.last.clientX < innerWidth - drawer.offsetWidth)) openDrawer(true);       // back for the next piece, unless it would cover this one
+  if ((keep && d.away) || (d.fresh && !(keep && d.ok))) { if (d.fresh && keep && !d.away) say(tr('No room there.', 'Não cabe aí.')); putAway(I); return; }
+  if (d.fresh || (keep && d.ok && (d.gx !== I.x || d.gy !== I.y))) { I.x = d.gx; I.y = d.gy; save(); }
+  sim.release(I.id, I.x, I.y); sfx.set();
+}
+function cancelDrag() { if (drag) { const d = drag; drag = null; settle(d, false); } }
+function addFree(t) {            // a click on a drawer piece: it goes in the first free spot
+  const T = TYPES[t], r0 = mode === 'port' ? Math.floor(board.scrollTop / cell) : 0;
+  for (let k = 0; k < L.rows; k++) {
+    const y = (r0 + k) % L.rows;
+    for (let x = 0; x + T.w <= L.cols; x++) {
+      if (taken(x, y, T.w, T.h)) continue;
+      const I = make(t, x, y); sim.add(placedOf(I)); save(); sfx.set(); say(tr(`${ART[t].label} added.`, `Peça nova: ${ART[t].label}.`));
+      I.el.classList.add('fresh'); setTimeout(() => I.el.classList.remove('fresh'), 1100); return I;
+    }
+  }
+  say(tr('No room on the board. Put a piece away first.', 'Sem espaço no quadro. Guarde uma peça antes.')); return null;
+}
+let lastTap = null;
+board.addEventListener('pointerdown', e => {
+  if (e.button > 0 || drag || e.target.closest('a,button')) return;
+  const el = e.target.closest('.mod'), I = el ? byId[el.dataset.id] : null, p = cellAt(e), S = I && sim.by[I.id];
+  drag = { I: S ? I : null, pid: e.pointerId, sx: e.clientX, sy: e.clientY, t0: performance.now(), live: false, touch: e.pointerType === 'touch',
+    bar: !!e.target.closest('.bar,.plate'), cx: p.x, cy: p.y, ox: S ? p.x - S.x : 0, oy: S ? p.y - S.y : 0, last: e, pan: 0 };
+  if (drag.I && drag.touch && mode === 'port') {      // on a scrolling board a piece is picked up with a short hold, so a swipe still scrolls
+    drag.wait = true; const d = drag;
+    d.timer = setTimeout(() => { if (drag === d && d.wait) lift(); }, 320);
+  }
+});
+drawer.addEventListener('pointerdown', e => {
+  const bin = e.target.closest('.bin'); if (!bin || e.button > 0 || drag) return;
+  drag = { fresh: bin.dataset.t, I: null, pid: e.pointerId, sx: e.clientX, sy: e.clientY, t0: performance.now(), live: false, touch: e.pointerType === 'touch', last: e, pan: 0 };
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  drag.last = e;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, far = Math.hypot(dx, dy);
+  if (!drag.live) {
+    if (far > 7) drag.moved = true;
+    if (drag.fresh) {             // sideways out of the drawer; up and down scrolls it
+      if (far >= (drag.touch ? 10 : 6) && !(drag.touch && Math.abs(dx) < Math.abs(dy) * 1.2)) pull(e);
+      return;
+    }
+    if (drag.wait) { if (far > 9) { clearTimeout(drag.timer); drag.wait = false; drag.I = null; } return; }
+    if (!drag.I || far < 6) return;
+    lift(); return;
+  }
+  carry(e);
+});
+document.addEventListener('touchmove', e => { if (drag && drag.live) e.preventDefault(); }, { passive: false });
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const d = drag; drag = null; clearTimeout(d.timer);
+  if (d.live) { settle(d, e.type === 'pointerup'); return; }
+  const now = performance.now();
+  if (e.type !== 'pointerup' || d.moved || now - d.t0 > 450) return;
+  if (d.fresh) { addFree(d.fresh); return; }
+  if (d.bar) {                // two quick clicks on a bar flip its piece
+    if (d.I && lastTap && lastTap.id === d.I.id && now - lastTap.t < 400) { lastTap = null; flip(d.I); } else lastTap = d.I ? { id: d.I.id, t: now } : null;
+    return;
+  }
+  dropBall(d.cx, d.cy);       // a plain click anywhere else drops a ball there
+}
+addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+board.addEventListener('contextmenu', e => { const el = e.target.closest('.mod'); if (el && !e.target.closest('a')) { e.preventDefault(); if (!drag) flip(byId[el.dataset.id]); } });
+board.addEventListener('click', e => {
+  const to = e.target.closest('a[data-lang]'); if (to) store.set('peg.lang', to.dataset.lang);      // the language you pick is remembered
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'drop') press();
+  else if (a === 'reset') { cancelDrag(); build(defaults()); save(); resetMachine(); requestAnimationFrame(measure); sfx.set(); }
+  else if (a === 'sound') { soundOn = !soundOn; store.set('peg.sound', soundOn); b.textContent = soundLabel(); b.setAttribute('aria-pressed', soundOn); fit(byId[b.closest('.mod').dataset.id]); if (soundOn) sfx.pop(); }
+});
+drawer.addEventListener('click', e => {
+  if (e.target.closest('#tab')) openDrawer(!root.classList.contains('drawer'));
+  else if (e.target.closest('[data-act="close"]')) { openDrawer(false); tab.focus(); }
+  else { const bin = e.target.closest('.bin'); if (bin && e.detail === 0) addFree(bin.dataset.t); }      // from the keyboard
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('drawer')) openDrawer(false); });
+board.addEventListener('keydown', e => {
+  const el = e.target; if (!el.classList || !el.classList.contains('mod')) return;
+  const I = byId[el.dataset.id], dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (dir) { e.preventDefault(); if (!overlaps(I, I.x + dir[0], I.y + dir[1])) { I.x += dir[0]; I.y += dir[1]; save(); sim.release(I.id, I.x, I.y); sfx.tick(); } }
+  else if (e.key === 'f' || e.key === 'F') flip(I);
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && !ART[I.t].fixed) { e.preventDefault(); cancelDrag(); putAway(I); }
+  else if ((e.key === 'Enter' || e.key === ' ') && I.t === 'start') { e.preventDefault(); press(); }
+});
+setInterval(() => { if (drag && drag.live && drag.pan) { board.scrollTop += drag.pan * 14; carry(drag.last); } }, 16);   // carrying a piece to the screen's edge scrolls the board
+
+/* the drawer's shelves: one of each piece, drawn small, with its moving parts where they rest */
+const SHELF = { rails: ['straight', 'ramp', 'zigzag', 'turnDown', 'catch', 'chute'],
+  toys: ['start', 'dominoes', 'bell', 'chimes', 'spinner', 'wheel', 'pin', 'gears', 'bulb', 'rattle', 'tunnel', 'paint', 'belt', 'lift', 'drums', 'stairs', 'plinko', 'loop', 'ferris',
+    'saltwake', 'wow', 'bench', 'counter', 'basket', 'name'] };
+function shelves() {
+  const all = [...SHELF.rails, ...SHELF.toys], probe = new Sim(RAPIER);
+  probe.reset(all.map((t, i) => ({ id: t, t, x: i * 8, y: 0, flip: false })), { x0: -8, x1: all.length * 8 + 8, y1: 20 });
+  for (const g in SHELF) for (const t of SHELF[g]) {
+    const T = TYPES[t], Ar = ART[t], S = probe.by[t], W = T.w * 100, Hh = T.h * 100, wr = wires(T), [a, b] = Ar.span || [3, W - 3];
+    const dyn = Object.entries(Ar.dyn || {}).map(([k, art]) => { const q = S.parts[k], p = q.translation();
+      return `<g transform="translate(${((p.x - S.x) * 100).toFixed(1)} ${((p.y - S.y) * 100).toFixed(1)}) rotate(${(q.rotation() * 57.2958).toFixed(1)})">${art}</g>`; }).join('');
+    const balls = probe.balls.filter(q => q.owner === t).map(q => `<circle cx="${((q.x - S.x) * 100).toFixed(1)}" cy="${((q.y - S.y) * 100).toFixed(1)}" r="${RB * 100}" fill="url(#${q.kind})"/>`).join('');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bin'; btn.dataset.t = t; btn.setAttribute('aria-label', tr(`Add ${Ar.label}`, `Adicionar ${Ar.label}`));
+    btn.innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" style="width:calc(var(--tc)*${T.w});height:calc(var(--tc)*${T.h})" aria-hidden="true">
+      <rect x="${a}" y="${Hh - 32}" width="${b - a}" height="27" rx="5" fill="${FACE[Ar.face]}"/>${postsOf(T, Ar)}${Ar.st || ''}${wr.back}${dyn}${Ar.thumb || ''}${balls}${wr.front}${Ar.front || ''}</svg><span>${Ar.label}</span>`;
+    $(`.bins[data-g="${g}"]`).appendChild(btn);
+  }
+  probe.world.free();
+}
+
+/* ---------- init ---------- */
+shelves();
+layout();
+for (const e of sim.drain()) handle(e);
+let rz; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(layout); });
+if (document.fonts) document.fonts.ready.then(() => { insts.forEach(fit); measure(); });
+syncCount();
+requestAnimationFrame(loop);
+window.__peg = { sim, press, buf, follow, make, addFree, putAway, openDrawer, fit, spills, get insts() { return insts; }, get byId() { return byId; },
+  ff(n) { for (let i = 0; i < n; i++) sim.step(); for (const e of sim.drain()) handle(e); render(0); followBall(.05, performance.now()); }, get status() { return sim.status; } };
+</script>
+</body>
+</html>
