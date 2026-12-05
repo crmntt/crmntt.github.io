@@ -201,6 +201,8 @@ a{color:inherit}
 .splat .pour{animation:splat .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes splat{0%{transform:scaleX(1)}25%{transform:scaleX(1.6)}100%{transform:scaleX(1)}}
 .cleat{fill:none;stroke:#f2c21a;stroke-width:4;stroke-dasharray:3 15}
+.chev{fill:none;stroke:#f2c21a;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;opacity:.45;transition:opacity .5s}
+.boost .chev{opacity:1;stroke:#fff3b0;transition-duration:.02s}
 
 /* ---------- the parts drawer: every piece, as many as you like ---------- */
 #drawer{
@@ -360,6 +362,9 @@ const sfx = {
   pop() { tone(500, .07, 'square', .05, 1400); },
   cork() { play('pop', { vol: .5, dur: .4 }) || tone(500, .07, 'square', .05, 1400); },
   belt() { play('whirr', { vol: .2, rate: .62, dur: 1.3 }) || noise(.9, .05, 300, .6); },
+  boost() { play('whirr', { vol: .45, rate: 2.2, dur: .5 }) || noise(.3, .12, 1400, .7); },
+  wind() { play('ratchet', { vol: .3, rate: 1.7, dur: .22 }) || noise(.05, .1, 1800, 4); },
+  fling() { play('thud', { vol: .6, rate: .75, dur: .4 }); play('whirr', { vol: .35, rate: 2.6, dur: .4 }) || noise(.25, .12, 1100, .6); },
   splat() { play('splat', { vol: .55, dur: .9 }) || (noise(.14, .22, 650, .9), tone(320, .14, 'sine', .09, 80)); },
   drum(i) { play('bongo', { vol: .75, rate: i ? 1 : .78, dur: .7 }) || (tone(i ? 210 : 150, .22, 'sine', .28, i ? 120 : 85), noise(.03, .12, 1600, 2)); },
   fair() { play('fair', { vol: .4, dur: 2.7 }) || [0, 4, 7, 12, 7, 12].forEach((n, i) => play('xylo', { vol: .3, rate: semi(n), dur: .6, delay: i * .36 })); },
@@ -510,7 +515,18 @@ const ART = {
     st: `<rect x="40" y="24" width="120" height="46" rx="9" fill="#14161a"/>`,
     front: `<rect x="40" y="22" width="120" height="50" rx="10" fill="#2a58a0" stroke="#1b3b6e" stroke-width="2"/>
       <rect x="52" y="22" width="9" height="50" fill="#f2c21a"/><rect x="139" y="22" width="9" height="50" fill="#f2c21a"/>
-      <path d="M48,30 H152" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round"/>` },
+      <path d="M48,30 H152" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round"/>
+      <path class="chev" d="M74,38 l10,10 l-10,10 M96,38 l10,10 l-10,10 M118,38 l10,10 l-10,10"/>`,
+    hit(I) { I.fg.classList.add('boost'); clearTimeout(I.bt); I.bt = setTimeout(() => I.fg.classList.remove('boost'), 320); },
+  },
+  catapult: { face: 'green', label: 'Catapult', posts: [14, 186],
+    st: `<path d="M120,169 L95,112 M80,169 L93,112" fill="none" stroke="#23262b" stroke-width="7.4" stroke-linecap="round"/><path d="M120,169 L95,112 M80,169 L93,112" fill="none" stroke="#c99a56" stroke-width="4.6" stroke-linecap="round"/>
+      <path d="M87,138 H109" stroke="#23262b" stroke-width="5.4" stroke-linecap="round"/><path d="M87,138 H109" stroke="#c99a56" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="93" cy="111" r="6.2" fill="#d2362a" stroke="#23262b" stroke-width="1.3"/><circle cx="91.4" cy="109.2" r="1.6" fill="#f3a79f"/>`,
+    dyn: { arm: `<path d="M7,0 H-64" stroke="#23262b" stroke-width="7.4" stroke-linecap="round"/><path d="M7,0 H-64" stroke="#c99a56" stroke-width="4.6" stroke-linecap="round"/>
+      <path d="M-70,-4 Q-66,2 -52,2 H-36 Q-30,2 -29,-13" fill="none" stroke="#23262b" stroke-width="6.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M-70,-4 Q-66,2 -52,2 H-36 Q-30,2 -29,-13" fill="none" stroke="#d2362a" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle r="6.6" fill="#f2c21a" stroke="#6e5418" stroke-width="1.4"/><circle r="2.1" fill="#23262b"/>` },
+  },
   spinner: { face: 'yellow', label: 'Spinner', posts: [28, 172], st: wire(`M${SPIN.cx},${SPIN.cy} V4 H164 V68`),
     dyn: { spin: spoke(0, SPIN.r, '#d2362a') + spoke(120, SPIN.r, '#e4e2dc') + spoke(240, SPIN.r, '#2a58a0') + `<circle r="4.2" fill="#23262b"/><circle r="1.6" fill="#f2c21a"/>` } },
   rattle: { face: 'red', label: 'Washboard', posts: [30, 100, 170] },
@@ -655,7 +671,7 @@ if (PT) {
   const L = { start: 'Início', name: 'Nome', straight: 'Trilho reto', ramp: 'Rampa', turnDown: 'Curva para baixo', catch: 'Apara e vira', chute: 'Calha', zigzag: 'Vaivém', tunnel: 'Túnel',
     spinner: 'Girador', rattle: 'Reco-reco', chimes: 'Sinos de vento', dominoes: 'Dominós', bell: 'Sino', wheel: 'Roda de pás', pin: 'Cata-vento', gears: 'Engrenagens', bulb: 'Luz',
     saltwake: 'Saltwake', wow: 'World of Words', bench: 'Na bancada', counter: 'Contador de bolas', lift: 'Elevador', plinko: 'Pinos', stairs: 'Escada sonora', loop: 'Looping',
-    belt: 'Esteira', paint: 'Pote de tinta', drums: 'Bongôs', ferris: 'Roda-gigante', basket: 'Cesta', controls: 'Controles' };
+    belt: 'Esteira', paint: 'Pote de tinta', drums: 'Bongôs', catapult: 'Catapulta', ferris: 'Roda-gigante', basket: 'Cesta', controls: 'Controles' };
   for (const t in ART) ART[t].label = L[t] || ART[t].label;
   for (const [sel, txt] of [['#tray h2', 'Peças'], ['#tray [data-act="close"]', 'Fechar'], ['#tray h3:nth-of-type(1)', 'Trilhos'], ['#tray h3:nth-of-type(2)', 'Máquinas'], ['#away', 'Solte para guardar'], ['#tab span', 'Peças'],
     ['#tray p', 'Arraste uma peça para o quadro, quantas quiser de cada. Arraste de volta para cá para guardar. Dois cliques na barra de uma peça a viram.']]) $(sel).textContent = txt;
@@ -800,6 +816,9 @@ function handle(e) {
     case 'drum': sfx.drum(e.i); if (I) ART.stairs.hit(I, e.i); break;
     case 'paint': sfx.splat(); if (I) ART.paint.hit(I); break;
     case 'belt': sfx.belt(); break;
+    case 'boost': sfx.boost(); if (I) ART.tunnel.hit(I); break;
+    case 'wind': sfx.wind(); break;
+    case 'fling': sfx.fling(); break;
     case 'ferris': sfx.fair(); break;
     case 'chime': sfx.chime(e.i); break;
     case 'bench': if (I) ART.bench.next(I); sfx.tick(); sfx.pop(); break;
@@ -996,7 +1015,7 @@ setInterval(() => { if (drag && drag.live && drag.pan) { board.scrollTop += drag
 
 /* the drawer's shelves: one of each piece, drawn small, with its moving parts where they rest */
 const SHELF = { rails: ['straight', 'ramp', 'zigzag', 'turnDown', 'catch', 'chute'],
-  toys: ['start', 'dominoes', 'bell', 'chimes', 'spinner', 'wheel', 'pin', 'gears', 'bulb', 'rattle', 'tunnel', 'paint', 'belt', 'lift', 'drums', 'stairs', 'plinko', 'loop', 'ferris',
+  toys: ['start', 'dominoes', 'bell', 'chimes', 'spinner', 'wheel', 'pin', 'gears', 'bulb', 'rattle', 'tunnel', 'paint', 'belt', 'lift', 'drums', 'catapult', 'stairs', 'plinko', 'loop', 'ferris',
     'saltwake', 'wow', 'bench', 'counter', 'basket', 'name'] };
 function shelves() {
   const all = [...SHELF.rails, ...SHELF.toys], probe = new Sim(RAPIER);

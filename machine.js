@@ -57,6 +57,8 @@ export const DRUM = [[20, 110, 128], [122, 200, 138]];                          
 export const HOP = { t: [.36, .42], out: [252, 150] };                            // time in the air off each drum; where the last hop lands
 export const FERRIS = { cx: 150, cy: 153, r: 103, n: 6, w: 1.4 };               // r is where a ball rides; w in radians a second
 export const PAINT = ['red', 'yellow', 'blue', 'green'];
+export const BOOST = { x0: 44, x1: 156, v: 5.5, a: 40 };                          // inside the tunnel: up to this speed, this quickly
+export const CAT = { px: 96, py: 167, seat: [44, 150], swing: 1.4, hold: .24, apex: 38, land: [162, 150], out: 1.8 };   // the arm's pivot, where the ball sits, where it comes down
 // the fish that brings the pearl up: u runs 0..1 over the jump
 export function fishPose(u) {
   const x = 172 + 34 * u, y = 138 - 232 * u * (1 - u), a = Math.atan2(-232 * (1 - 2 * u), 34);
@@ -119,7 +121,52 @@ export const TYPES = {
     },
     post(I, sim) { const w = Math.abs(I.parts.spin.angvel()); if (w > 3 && !I.m.on) { I.m.on = true; sim.emit('whirr', { small: 1 }); } if (w < .8) I.m.on = false; },
   },
-  tunnel: { w: 2, h: 1, lines: [{ d: 'M0,65 L200,65' }] },
+  /* a tunnel that sends the ball out faster than it came in, the way its arrows point */
+  tunnel: { w: 2, h: 1, lines: [{ d: 'M0,65 L200,65' }],
+    post(I, sim) {
+      const c = I.c;
+      for (const b of sim.balls) {
+        if (!b.live || b.out != null || b.ride || b.home) continue;
+        const [lx, ly] = loc(I, b);
+        if (lx < BOOST.x0 || lx > BOOST.x1 || ly < 38 || ly > 57) { if (b.bo === I.id && (lx < BOOST.x0 - 24 || lx > BOOST.x1 + 24 || ly < 20 || ly > 76)) b.bo = null; continue; }
+        const v = b.vx * c.sx, nv = v + Math.max(0, Math.min(BOOST.a * H, BOOST.v - v));
+        b.body.setLinvel({ x: nv * c.sx, y: b.vy }, true); b.body.setAngvel(nv * c.sx / RB, true);      // rolling, so the rail does not eat the speed
+        if (b.bo !== I.id) { b.bo = I.id; sim.emit('boost', { id: I.id }); }
+      }
+    },
+  },
+  /* a catapult: the ball rolls into the spoon, the arm winds for a moment and throws it over to the far rail */
+  catapult: { w: 2, h: 2,
+    lines: [{ d: 'M0,165 L30,165' }, { d: 'M30,165 L66,165', a: 'none' }, { d: 'M66,165 L66,141', wall: 1, a: 'none' }, { d: 'M136,156 Q138,165 148,165 L200,165' }],
+    build(c, I) { c.part('arm', c.body('kin', CAT.px, CAT.py)); Object.assign(I.m, { a: 0, sw: 0, rest: 0, b: null, t: 0 }); },
+    pre(I) {
+      const c = I.c, m = I.m, arm = I.parts.arm;
+      if (m.sw) { m.a += CAT.swing / .07 * H; if (m.a >= CAT.swing) { m.a = CAT.swing; m.sw = 0; m.rest = .2; } }      // up fast, a beat against the stop, back slowly
+      else if (m.rest > 0) m.rest -= H;
+      else if (m.a > 0) m.a = Math.max(0, m.a - CAT.swing / .5 * H);
+      arm.setNextKinematicTranslation({ x: c.X(CAT.px), y: c.Y(CAT.py) }); arm.setNextKinematicRotation(m.a * c.sx);
+    },
+    post(I, sim) {
+      const c = I.c, m = I.m, g = sim.world.gravity.y, [sx, sy] = CAT.seat;
+      if (m.b && (!m.b.live || m.b.home || m.b.out != null || m.b.ride)) m.b = null;
+      for (const b of sim.balls) {
+        if (!b.live || b.out != null || b.ride || b.home) continue;
+        const [lx, ly] = loc(I, b);
+        if (b.fly === I.id) {                       // in the air: set it down rolling on the far rail
+          if (lx > 120 && ly > 143 && b.vy > 0) { b.fly = null; b.body.setLinvel({ x: CAT.out * c.sx, y: 0 }, true); b.body.setAngvel(CAT.out * c.sx / RB, true); sim.emit('hit', { v: 4, kind: b.kind }); }
+          else if (lx < -40 || lx > 240 || ly > 205 || ly < -90) b.fly = null;
+          continue;
+        }
+        if (m.b === b) {                            // in the spoon: held on its seat while the arm winds
+          b.body.setLinvel({ x: (sx - lx) / U * 18 * c.sx, y: Math.min(0, (sy - ly) / U * 18) }, true); b.body.setAngvel(0, true);
+          if ((m.t -= H) > 0) continue;
+          const up = Math.max(.2, (ly - CAT.apex) / U), vy = -Math.sqrt(2 * g * up), t = -vy / g + Math.sqrt(2 * (CAT.land[1] - CAT.apex) / U / g);
+          b.body.setLinvel({ x: (CAT.land[0] - lx) / U / t * c.sx, y: vy }, true);
+          b.fly = I.id; m.b = null; m.sw = 1; sim.emit('fling', { id: I.id });
+        } else if (!m.b && !m.sw && m.a < .02 && lx > 30 && lx < 62 && ly > 136 && ly < 158) { m.b = b; m.t = CAT.hold; sim.emit('wind', { id: I.id }); }
+      }
+    },
+  },
 
   dominoes: { w: 3, h: 1,
     lines: [{ d: 'M0,65 L22,65' }, { d: 'M22,65 L24,93 L57,93 L58,68' }, { d: 'M58,68 L191,68', a: 'none' },
@@ -458,22 +505,22 @@ const many = (p, t, n) => Object.fromEntries(Array.from({ length: n }, (_, i) =>
 export const PIECES = { start: 'start', name: 'name', dom: 'dominoes', bell: 'bell', wheel: 'wheel', pin: 'pin', bulb: 'bulb', salt: 'saltwake', wow: 'wow',
   lift: 'lift', bench: 'bench', counter: 'counter', basket: 'basket', ctl: 'controls',
   loop: 'loop', plinko: 'plinko', stairs: 'stairs', gears: 'gears', chimes: 'chimes', rattle: 'rattle', spin: 'spinner', tunnel: 'tunnel',
-  belt: 'belt', paint: 'paint', drums: 'drums', ferris: 'ferris', zig1: 'zigzag', zig2: 'zigzag', st1: 'straight',
-  ...many('td', 'turnDown', 13), ...many('c', 'catch', 15), ...many('ch', 'chute', 9) };
+  belt: 'belt', paint: 'paint', drums: 'drums', ferris: 'ferris', zig1: 'zigzag', zig2: 'zigzag', cat: 'catapult',
+  ...many('td', 'turnDown', 15), ...many('c', 'catch', 17), ...many('ch', 'chute', 10) };
 /* Every piece in a default layout is on the ball's way. Spare ones come out of the parts drawer. */
 export const LAYOUTS = {
   land: { cols: 20, rows: 11, pos: {
     start: [0, 0], name: [2, 0], dom: [7, 1], ctl: [17, 0],
     c1: [9, 2, 1], bell: [7, 2], spin: [5, 2], td2: [4, 2, 1],
-    c4: [4, 3], chimes: [5, 3], bench: [7, 3], belt: [10, 2], tunnel: [12, 2], st1: [14, 2], wheel: [16, 2], td1: [18, 3], ch1: [18, 4],
+    c4: [4, 3], chimes: [5, 3], bench: [7, 3], belt: [10, 2], tunnel: [12, 2], cat: [14, 1], wheel: [16, 2], td1: [18, 3], ch1: [18, 4],
     c2: [18, 5, 1], bulb: [17, 4, 1], rattle: [15, 5, 1], pin: [13, 4, 1], salt: [10, 5, 1], wow: [7, 5, 1], lift: [6, 4, 1], loop: [3, 4, 1], zig1: [1, 6, 1],
     stairs: [3, 7], gears: [6, 7], drums: [8, 8], paint: [11, 9], ferris: [13, 7], plinko: [16, 7], c3: [16, 9], zig2: [17, 9],
     counter: [15, 10, 1], basket: [12, 10, 1] } },
-  port: { cols: 6, rows: 30, pos: {
+  port: { cols: 6, rows: 33, pos: {
     name: [0, 0], start: [0, 2], ctl: [2, 2], dom: [2, 3],
     c1: [4, 4, 1], bell: [2, 4], td1: [1, 4, 1],
     c2: [1, 5], wheel: [2, 5], bulb: [4, 5], td2: [5, 6],
-    c3: [5, 7, 1], chimes: [3, 7], tunnel: [1, 7], td3: [0, 7, 1],
+    c3: [5, 7, 1], chimes: [3, 7], tunnel: [1, 7, 1], td3: [0, 7, 1],
     c4: [0, 8], salt: [1, 8], td4: [4, 9],
     ch1: [4, 10], c5: [4, 11, 1], wow: [1, 10, 1], td5: [0, 11, 1],
     ch2: [0, 12], ch3: [0, 13], c6: [0, 14], lift: [1, 12], loop: [2, 12], td6: [5, 14],
@@ -484,7 +531,9 @@ export const LAYOUTS = {
     c11: [5, 21, 1], spin: [3, 21], plinko: [1, 21, 1], c12: [2, 23], belt: [3, 22], td11: [5, 22],
     ch5: [5, 23], ch6: [5, 24], ch7: [5, 25], c13: [5, 26, 1], ferris: [2, 24, 1], td12: [1, 24, 1],
     ch8: [1, 25], ch9: [1, 26], c14: [1, 27], drums: [2, 27], td13: [5, 28],
-    c15: [5, 29, 1], rattle: [3, 29, 1], basket: [0, 29, 1] } },
+    c15: [5, 29, 1], rattle: [3, 29, 1], td14: [2, 29, 1],
+    ch10: [2, 30], c16: [2, 31], cat: [3, 30], td15: [5, 31],
+    c17: [5, 32, 1], basket: [2, 32, 1] } },
 };
 
 /* ---------- building helpers: local piece units in, flipped and placed bodies out ---------- */
