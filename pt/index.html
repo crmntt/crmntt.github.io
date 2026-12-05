@@ -452,16 +452,18 @@ const WORDS = 'worldofwordsmundodepalavras';
 /* The ball counter is one number for everybody. It lives on carminatti.dev; this page adds to it and reads it back.
    Without the server (offline, or a plain file server) the counter just keeps this browser's own count. */
 const API = (/\.github\.io$/.test(location.hostname) ? 'https://carminatti.dev' : '') + '/api/balls';
-let count = store.get('peg.count', 0), owed = 0, sendT = 0, busy = false, wait = 1200;
+let count = store.get('peg.count', 0), owed = 0, sendT = 0, busy = false, wait = 1200, ckey = '';      // key: the server's pass for this page, needed to add
 const showCount = () => { for (const c of insts) if (c.t === 'counter') ART.counter.show(c); };
 async function syncCount() {
-  if (busy) return; busy = true; const n = owed; let ok = false;
+  if (busy) return; busy = true; const n = ckey ? owed : 0; let ok = false;
   try {
-    const r = await fetch(API, n ? { method: 'POST', body: JSON.stringify({ n }), headers: { 'content-type': 'text/plain' } } : { cache: 'no-store' });
-    const j = await r.json();
-    if (r.ok) { owed -= n; ok = true; }
+    const r = await fetch(API, n ? { method: 'POST', body: JSON.stringify({ n, k: ckey }), headers: { 'content-type': 'text/plain' } } : { cache: 'no-store' });
+    const j = await r.json(), fresh = j.key && j.key !== ckey;
+    if (j.key) ckey = j.key;
+    if (r.ok) { owed -= n; ok = true; } else if (r.status === 403 && fresh) ok = true;      // old pass: try again with the new one
     if (Number.isFinite(j.count) && (r.ok || r.status === 429)) { count = j.count + owed; store.set('peg.count', count); showCount(); }
   } catch {}
+  if (owed && !ckey) ok = false;                                     // no pass to be had here: keep counting locally, ask again now and then
   busy = false; wait = ok ? 1200 : Math.min(60000, wait * 2);
   if (owed && !sendT) sendT = setTimeout(() => { sendT = 0; syncCount(); }, wait);
 }
@@ -470,7 +472,7 @@ function countBall() {
   if (!sendT) sendT = setTimeout(() => { sendT = 0; syncCount(); }, wait);
 }
 setInterval(() => { if (!document.hidden && !owed) syncCount(); }, 30000);      // other people's balls
-addEventListener('pagehide', () => { if (owed) { try { if (navigator.sendBeacon(API, JSON.stringify({ n: owed }))) owed = 0; } catch {} } });
+addEventListener('pagehide', () => { if (owed) { try { if (ckey && navigator.sendBeacon(API, JSON.stringify({ n: owed, k: ckey }))) owed = 0; } catch {} } });
 
 /* ---------- how each piece looks (its physics is in machine.js) ----------
    st: fixed art, mirrored with the piece.  dyn: parts that follow a Rapier body.  bar: what the base bar says. */

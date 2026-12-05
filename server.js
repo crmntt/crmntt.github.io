@@ -3,6 +3,7 @@
 // GitHub Pages serves the same page without this file; there the counter talks to https://carminatti.dev/api/balls.
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ROOT = import.meta.dir, PORT = +(process.env.PORT || 8740), HOST = process.env.HOST || '127.0.0.1';
 const DATA = process.env.DATA_DIR || join(ROOT, 'data'), FILE = join(DATA, 'balls.json');
@@ -20,16 +21,38 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { flush(); process.ex
 /* nobody adds more than a busy board could: per address, and for everyone together, per minute */
 const PER_REQ = 60, PER_IP = 300, FOR_ALL = 6000, seen = new Map();
 let all = { t: 0, n: 0 };
-function allow(ip, n) {
+function allow(ids, n) {      // ids: the address and the page's key; each has its own minute's allowance
   const now = Date.now();
   if (now - all.t > 60000) all = { t: now, n: 0 };
-  let s = seen.get(ip); if (!s || now - s.t > 60000) { s = { t: now, n: 0 }; seen.set(ip, s); }
-  if (s.n + n > PER_IP || all.n + n > FOR_ALL) return false;
-  s.n += n; all.n += n; return true;
+  const ss = ids.map(id => { let s = seen.get(id); if (!s || now - s.t > 60000) { s = { t: now, n: 0 }; seen.set(id, s); } return s; });
+  if (all.n + n > FOR_ALL || ss.some(s => s.n + n > PER_IP)) return false;
+  for (const s of ss) s.n += n;
+  all.n += n; return true;
 }
 setInterval(() => { const now = Date.now(); for (const [k, s] of seen) if (now - s.t > 60000) seen.delete(k); }, 60000);
 
-const ORIGINS = /^https:\/\/(crmntt\.github\.io|carminatti\.dev)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+/* Only the site's own pages may add to the count. A browser always says which page a POST comes from (Origin), so a
+   request from any other website, or a bare script, is turned away. On top of that a page has to show a key the server
+   handed it a little earlier. A determined person can still imitate a browser by hand; what this buys is that the easy
+   ways in (another site, a copied request, a one-line loop) no longer work, and the per-minute limits cap the rest. */
+const LIVE = process.env.NODE_ENV === 'production';
+const ORIGINS = LIVE ? /^https:\/\/(crmntt\.github\.io|carminatti\.dev)$/ : /^https:\/\/(crmntt\.github\.io|carminatti\.dev)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const SECRET = randomBytes(32), KEY_LIFE = 12 * 3600e3;
+const sign = t => createHmac('sha256', SECRET).update(t).digest('base64url').slice(0, 22);
+const newKey = () => { const t = Date.now().toString(36); return t + '.' + sign(t); };
+function keyOk(k) {
+  if (typeof k !== 'string' || k.length > 60) return false;
+  const [t, sig] = k.split('.'), at = parseInt(t, 36), want = sign(t || '');
+  if (!sig || sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return false;
+  return Date.now() - at >= 0 && Date.now() - at < KEY_LIFE;
+}
+/* is this request coming from one of our own pages? */
+function ours(req) {
+  const o = req.headers.get('origin'); if (o) return ORIGINS.test(o);
+  if (req.method !== 'GET') return false;                           // a browser never leaves Origin off a POST
+  const ref = req.headers.get('referer'); let ro = ''; try { ro = new URL(ref).origin; } catch {}
+  return req.headers.get('sec-fetch-site') === 'same-origin' || ORIGINS.test(ro);
+}
 function api(req, body, status = 200) {
   const o = req.headers.get('origin'), h = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'origin' };
   if (o && ORIGINS.test(o)) { h['access-control-allow-origin'] = o; h['access-control-allow-methods'] = 'GET, POST, OPTIONS'; h['access-control-allow-headers'] = 'content-type'; h['access-control-max-age'] = '86400'; }
@@ -45,13 +68,15 @@ Bun.serve({
     const url = new URL(req.url), p = url.pathname;
     if (p === '/api/balls') {
       if (req.method === 'OPTIONS') return api(req, null, 204);
-      if (req.method === 'GET') return api(req, { count });
+      if (req.method === 'GET') return api(req, ours(req) ? { count, key: newKey() } : { count });   // anyone may read the number
       if (req.method !== 'POST') return api(req, { error: 'method' }, 405);
-      let n = 0; try { n = Math.floor(JSON.parse((await req.text()).slice(0, 200)).n); } catch {}
+      if (!ours(req)) return api(req, { error: 'origin', count }, 403);
+      let n = 0, k; try { const j = JSON.parse((await req.text()).slice(0, 300)); n = Math.floor(j.n); k = j.k; } catch {}
+      if (!keyOk(k)) return api(req, { error: 'key', count, key: newKey() }, 403);   // stale page or restarted server: here is a fresh one
       if (!(n >= 1)) return api(req, { error: 'n', count }, 400);
       n = Math.min(n, PER_REQ);
       const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || srv.requestIP(req)?.address || '?';
-      if (!allow(ip, n)) return api(req, { error: 'slow down', count }, 429);
+      if (!allow([ip, 'key ' + k], n)) return api(req, { error: 'slow down', count }, 429);
       count += n; dirty = true;
       return api(req, { count });
     }
